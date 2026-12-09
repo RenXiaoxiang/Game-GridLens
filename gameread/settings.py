@@ -123,6 +123,7 @@ ENGINE_DEFAULTS: dict = {
     "katago_model": "",
     "katago_config": "",
     "katago_visits": 200,
+    "katago_remote": "",       # 形如 "127.0.0.1:12345"，填了就连 Docker 里的 KataGo
     "mortal_command": "",
     "xiangqi_engine": "",
     "chess_engine": "",

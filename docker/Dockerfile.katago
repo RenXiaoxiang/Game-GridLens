@@ -1,0 +1,42 @@
+# KataGo 容器：把引擎跑在 Docker 里，项目用 TCP 连它
+#
+#   构建：docker build -f docker/Dockerfile.katago -t katago-gtp .
+#   运行：docker run -d -p 12345:12345 --name katago katago-gtp
+#
+# 这样宿主上不用装 CUDA / cuDNN / KataGo，只要装 Docker。
+#
+# 默认用 CPU 版（任何机器都能跑）。要 GPU 加速，把 BASE 换成 nvidia/cuda
+# 并下载对应的 cuda 版二进制，运行时加 --gpus all。
+
+FROM ubuntu:22.04
+
+ARG KATAGO_VER=v1.15.1
+ARG KATAGO_ZIP=katago-${KATAGO_VER}-eigen-windows-x64.zip
+ARG GTP_PORT=12345
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        ca-certificates curl unzip socat \
+    && rm -rf /var/lib/apt/lists/*
+
+# KataGo Linux 版（eigen = 纯 CPU，无需 GPU 依赖）
+ARG KATAGO_LINUX=katago-v1.15.1-eigen-linux-x64.zip
+RUN curl -L -o /tmp/katago.zip \
+        "https://github.com/lightvector/KataGo/releases/download/${KATAGO_VER}/${KATAGO_LINUX}" \
+    && mkdir -p /opt/katago \
+    && unzip -q /tmp/katago.zip -d /opt/katago \
+    && rm /tmp/katago.zip \
+    && chmod +x /opt/katago/katago
+
+# 神经网络权重（93MB）
+RUN curl -L -o /opt/katago/model.bin.gz \
+        "https://media.katagotraining.org/uploaded/networks/models/kata1/kata1-b18c384nbt-s9996604416-d4316597426.bin.gz"
+
+EXPOSE ${GTP_PORT}
+
+# socat 把 TCP 连到 KataGo 的 stdin/stdout，实现「GTP over TCP」
+# reuseaddr 让容器重启后端口能立刻复用；不加 fork，一次一个客户端，
+# 避免每个连接都重新加载 93MB 权重。
+CMD socat TCP-LISTEN:${GTP_PORT},reuseaddr,keepalive \
+    EXEC:"/opt/katago/katago gtp -model /opt/katago/model.bin.gz -config /opt/katago/default_gtp.cfg"

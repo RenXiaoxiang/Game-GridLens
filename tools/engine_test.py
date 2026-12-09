@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -94,6 +95,44 @@ def main() -> int:
         results.append(ok3)
     except Exception as exc:
         print(f"[FAIL] Mortal 协议: {type(exc).__name__}: {exc}")
+        results.append(False)
+
+    # ---- 远程 GTP（模拟 Docker 里的 KataGo）
+    import socket
+    import threading
+
+    def serve(port: int) -> None:
+        server = socket.socket()
+        server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        server.bind(("127.0.0.1", port))
+        server.listen(1)
+        conn, _ = server.accept()
+        buf = b""
+        while True:
+            data = conn.recv(1024)
+            if not data:
+                break
+            buf += data
+            while b"\n" in buf:
+                line, buf = buf.split(b"\n", 1)
+                cmd = line.decode("utf-8", "replace").strip()
+                if cmd == "quit":
+                    conn.close()
+                    return
+                conn.sendall(b"= Q16\r\n" if cmd.startswith("genmove") else b"= \r\n")
+
+    port = 18765
+    threading.Thread(target=serve, args=(port,), daemon=True).start()
+    time.sleep(0.3)
+    try:
+        with GtpEngine(remote=("127.0.0.1", port), size=19, timeout=10) as engine:
+            engine.clear()
+            remote_move = engine.genmove("B")
+        ok4 = remote_move == (3, 15)
+        print(f"[{'PASS' if ok4 else 'FAIL'}] 远程 GTP（Docker 模式）: {remote_move}")
+        results.append(ok4)
+    except Exception as exc:
+        print(f"[FAIL] 远程 GTP: {type(exc).__name__}: {exc}")
         results.append(False)
 
     total = sum(results)

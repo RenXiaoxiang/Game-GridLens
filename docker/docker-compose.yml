@@ -1,0 +1,14 @@
+services:
+  katago:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.katago
+    container_name: katago-gtp
+    ports:
+      - "12345:12345"
+    restart: unless-stopped
+    # 有 N 卡且装了 nvidia-container-toolkit 时，取消下面两行注释可启用 GPU
+    # （需要同时换成 cuda 版镜像，见 docker/README.md）
+    # runtime: nvidia
+    # environment:
+    #   - NVIDIA_VISIBLE_DEVICES=all

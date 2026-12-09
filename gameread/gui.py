@@ -365,13 +365,21 @@ class GameReaderApp:
         ttk.Entry(frame, textvariable=mortal_var, width=46).grid(
             row=9, column=1, sticky="ew", pady=3
         )
+
+        remote_var = tk.StringVar(value=eng.get("katago_remote", ""))
+        ttk.Label(frame, text=t("settings.katago_remote")).grid(
+            row=10, column=0, sticky="w", pady=3
+        )
+        ttk.Entry(frame, textvariable=remote_var, width=46).grid(
+            row=10, column=1, sticky="ew", pady=3
+        )
         ttk.Label(frame, text=t("settings.hint_engine"), foreground="#7b818c").grid(
-            row=10, column=0, columnspan=2, sticky="w", pady=(2, 2)
+            row=11, column=0, columnspan=2, sticky="w", pady=(2, 2)
         )
 
         status_var = tk.StringVar(value="")
         ttk.Label(frame, textvariable=status_var, foreground="#7b818c").grid(
-            row=12, column=0, columnspan=2, sticky="w", pady=4
+            row=13, column=0, columnspan=2, sticky="w", pady=4
         )
 
         def apply_preset(_event=None) -> None:
@@ -419,6 +427,7 @@ class GameReaderApp:
                     **load_engines(),
                     "katago_path": katago_var.get().strip(),
                     "katago_model": kata_model_var.get().strip(),
+                    "katago_remote": remote_var.get().strip(),
                     "mortal_command": mortal_var.get().strip(),
                 }
             )
@@ -426,7 +435,7 @@ class GameReaderApp:
             win.destroy()
 
         buttons = ttk.Frame(frame)
-        buttons.grid(row=11, column=0, columnspan=2, sticky="e", pady=(12, 0))
+        buttons.grid(row=12, column=0, columnspan=2, sticky="e", pady=(12, 0))
         ttk.Button(buttons, text=t("settings.test"), command=do_test).pack(side="left", padx=4)
         ttk.Button(buttons, text=t("settings.cancel"), command=win.destroy).pack(side="left", padx=4)
         ttk.Button(buttons, text=t("settings.save"), command=do_save).pack(side="left", padx=4)

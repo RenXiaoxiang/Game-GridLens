@@ -597,6 +597,11 @@ STRINGS: dict[str, dict[str, str]] = {
         "ru": "Модель KataGo", "fr": "Modèle KataGo", "de": "KataGo-Modell",
         "it": "Modello KataGo",
     },
+    "settings.katago_remote": {
+        "zh": "KataGo 远程地址", "en": "KataGo remote", "ja": "KataGo リモート",
+        "ru": "Удалённый KataGo", "fr": "KataGo distant", "de": "KataGo remote",
+        "it": "KataGo remoto",
+    },
     "settings.mortal": {
         "zh": "Mortal 命令", "en": "Mortal command", "ja": "Mortal コマンド",
         "ru": "Команда Mortal", "fr": "Commande Mortal", "de": "Mortal-Befehl",

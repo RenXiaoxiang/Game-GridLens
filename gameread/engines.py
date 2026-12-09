@@ -207,12 +207,14 @@ class GtpEngine:
 
         katago gtp -model kata1-b18c384nbt.bin.gz -config gtp.cfg
 
-    这里只封装「摆子 + 让引擎走一步 + 取胜率」，不碰训练和分布式部分。
+    也支持连**远程**引擎（比如跑在 Docker 里的 KataGo）::
+
+        GtpEngine(remote=("127.0.0.1", 12345))
     """
 
     def __init__(
         self,
-        path: str | Path,
+        path: str | Path | None = None,
         model: str | Path | None = None,
         config: str | Path | None = None,
         size: int = 19,
@@ -220,53 +222,91 @@ class GtpEngine:
         timeout: float = 60.0,
         subcommand: str | None = "gtp",
         extra_args: list[str] | None = None,
+        remote: tuple[str, int] | None = None,
     ):
-        resolved = shutil.which(str(path)) or (str(path) if Path(path).exists() else None)
-        if not resolved:
-            raise UciEngineError(f"找不到 KataGo 可执行文件: {path}")
-
-        cmd = [resolved]
-        if subcommand:
-            cmd.append(subcommand)
-        if extra_args:
-            cmd += list(extra_args)
-        if model:
-            cmd += ["-model", str(model)]
-        if config:
-            cmd += ["-config", str(config)]
-
-        self.path = resolved
         self.size = int(size)
         self.timeout = float(timeout)
         self._lines: queue.Queue[str | None] = queue.Queue()
-        self._proc = subprocess.Popen(
-            cmd,
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
-            text=True,
-            bufsize=1,
-            encoding="utf-8",
-            errors="replace",
-        )
-        # 后台线程读 stdout：readline() 本身不能超时，必须用队列 + 超时取
-        threading.Thread(target=self._read_loop, daemon=True).start()
+        self._sock = None
+        self._proc = None
+
+        if remote is not None:
+            # 连远程：容器里跑 socat/gtp 服务，这里走 TCP
+            import socket
+
+            host, port = remote
+            self._sock = socket.create_connection((host, int(port)), timeout=self.timeout)
+            threading.Thread(target=self._read_socket_loop, daemon=True).start()
+            self.path = f"tcp://{host}:{port}"
+        else:
+            if path is None:
+                raise UciEngineError("必须给 path 或 remote")
+            resolved = shutil.which(str(path)) or (str(path) if Path(path).exists() else None)
+            if not resolved:
+                raise UciEngineError(f"找不到 KataGo 可执行文件: {path}")
+
+            cmd = [resolved]
+            if subcommand:
+                cmd.append(subcommand)
+            if extra_args:
+                cmd += list(extra_args)
+            if model:
+                cmd += ["-model", str(model)]
+            if config:
+                cmd += ["-config", str(config)]
+
+            self.path = resolved
+            self._proc = subprocess.Popen(
+                cmd,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                text=True,
+                bufsize=1,
+                encoding="utf-8",
+                errors="replace",
+            )
+            threading.Thread(target=self._read_loop, daemon=True).start()
+
         self.boardsize(self.size)
         self.komi(komi)
 
     def _read_loop(self) -> None:
-        assert self._proc.stdout is not None
+        assert self._proc is not None and self._proc.stdout is not None
         for line in self._proc.stdout:
             self._lines.put(line.rstrip("\n"))
         self._lines.put(None)
 
+    def _read_socket_loop(self) -> None:
+        """从 TCP 连接按行读，塞进同一个队列。"""
+        try:
+            assert self._sock is not None
+            buffer = b""
+            while True:
+                chunk = self._sock.recv(4096)
+                if not chunk:
+                    break
+                buffer += chunk
+                while b"\n" in buffer:
+                    line, buffer = buffer.split(b"\n", 1)
+                    self._lines.put(line.decode("utf-8", "replace").rstrip("\r"))
+        except Exception:
+            pass
+        self._lines.put(None)
+
     # ------------------------------------------------------------------ 通信
     def _command(self, text: str) -> str:
-        if self._proc.poll() is not None:
-            raise UciEngineError("KataGo 进程已退出")
-        assert self._proc.stdin
-        self._proc.stdin.write(text + "\n")
-        self._proc.stdin.flush()
+        if self._sock is not None:
+            try:
+                self._sock.sendall((text + "\r\n").encode("utf-8"))
+            except OSError as exc:
+                raise UciEngineError(f"发送失败: {exc}") from exc
+        else:
+            if self._proc is None or self._proc.poll() is not None:
+                raise UciEngineError("KataGo 进程已退出")
+            assert self._proc.stdin
+            self._proc.stdin.write(text + "\n")
+            self._proc.stdin.flush()
 
         lines: list[str] = []
         deadline = time.time() + self.timeout
@@ -279,7 +319,7 @@ class GtpEngine:
             except queue.Empty:
                 raise UciEngineError(f"等待 {text!r} 响应超时") from None
             if line is None:
-                raise UciEngineError("KataGo 进程已退出")
+                raise UciEngineError("KataGo 连接已断开")
             if line.startswith("?") or line.startswith("="):
                 first = line[1:].strip()
                 if first:
@@ -335,12 +375,21 @@ class GtpEngine:
         }
 
     def close(self) -> None:
+        if self._sock is not None:
+            try:
+                self._sock.sendall(b"quit\r\n")
+                self._sock.close()
+            except Exception:
+                pass
+            self._sock = None
+            return
         try:
-            if self._proc.poll() is None:
+            if self._proc is not None and self._proc.poll() is None:
                 self._command("quit")
                 self._proc.wait(timeout=5)
         except Exception:
-            self._proc.kill()
+            if self._proc is not None:
+                self._proc.kill()
 
     def __enter__(self) -> "GtpEngine":
         return self

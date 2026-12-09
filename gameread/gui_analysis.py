@@ -79,19 +79,28 @@ _GO_ENGINE = None  # KataGo 实例缓存：启动一次用到底，别每次都�
 
 
 def _go_engine():
-    """按配置懒加载 KataGo。不可用返回 None。"""
+    """按配置懒加载 KataGo。不可用返回 None。
+
+    优先连远程（Docker 里的 KataGo），没有再启动本地进程。
+    """
     global _GO_ENGINE
     if _GO_ENGINE is not None:
         return _GO_ENGINE
     from .settings import effective_engines
 
     cfg = effective_engines()
-    path = str(cfg.get("katago_path") or "").strip()
-    if not path:
-        return None
     try:
         from .engines import GtpEngine
 
+        remote = str(cfg.get("katago_remote") or "").strip()
+        if remote:
+            host, _, port = remote.partition(":")
+            _GO_ENGINE = GtpEngine(remote=(host, int(port or 12345)))
+            return _GO_ENGINE
+
+        path = str(cfg.get("katago_path") or "").strip()
+        if not path:
+            return None
         _GO_ENGINE = GtpEngine(
             path,
             model=str(cfg.get("katago_model") or "").strip() or None,
