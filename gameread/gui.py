@@ -436,6 +436,38 @@ class GameReaderApp:
 
         buttons = ttk.Frame(frame)
         buttons.grid(row=12, column=0, columnspan=2, sticky="e", pady=(12, 0))
+
+        def do_docker_install() -> None:
+            """一键用 Docker 装 KataGo：后台构建镜像并启动容器。"""
+            import threading
+
+            from . import docker_engine
+
+            if not docker_engine.docker_available():
+                status_var.set(t("settings.docker_need"))
+                return
+
+            status_var.set(t("settings.docker_building"))
+
+            def worker() -> None:
+                ok, message = docker_engine.install(
+                    log=lambda line: self.root.after(
+                        0, lambda: status_var.set(line[:90])
+                    )
+                )
+                if ok:
+                    remote_var.set(f"127.0.0.1:{docker_engine.DEFAULT_PORT}")
+                    self.root.after(0, lambda: status_var.set(t("settings.docker_running")))
+                else:
+                    self.root.after(
+                        0, lambda: status_var.set(t("settings.docker_fail", err=message[:70]))
+                    )
+
+            threading.Thread(target=worker, daemon=True).start()
+
+        ttk.Button(
+            buttons, text=t("settings.docker_install"), command=do_docker_install
+        ).pack(side="left", padx=4)
         ttk.Button(buttons, text=t("settings.test"), command=do_test).pack(side="left", padx=4)
         ttk.Button(buttons, text=t("settings.cancel"), command=win.destroy).pack(side="left", padx=4)
         ttk.Button(buttons, text=t("settings.save"), command=do_save).pack(side="left", padx=4)
