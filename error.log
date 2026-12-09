@@ -1,7 +1,0 @@
-Traceback (most recent call last):
-  File "C:\Users\Administrator\Desktop\Abc\Game-GridLens\run.py", line 48, in <module>
-    raise SystemExit(_run())
-                     ^^^^^^
-  File "C:\Users\Administrator\Desktop\Abc\Game-GridLens\run.py", line 32, in _run
-    print(format_report(check_environment()))
-UnicodeEncodeError: 'gbk' codec can't encode character '\u2713' in position 32: illegal multibyte sequence
