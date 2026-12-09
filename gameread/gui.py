@@ -192,6 +192,12 @@ class GameReaderApp:
         )
         self.chk_auto.pack(side="left", padx=(10, 3))
 
+        self.fusion_var = tk.BooleanVar(value=False)
+        self.chk_fusion = ttk.Checkbutton(
+            bar, text=t("btn.fusion"), variable=self.fusion_var, command=self._toggle_fusion
+        )
+        self.chk_fusion.pack(side="left", padx=(10, 3))
+
         self.btn_settings = ttk.Button(bar, text=t("btn.settings"), command=self._open_settings)
         self.btn_settings.pack(side="left", padx=(10, 3))
 
@@ -310,10 +316,19 @@ class GameReaderApp:
         preset_box.grid(row=0, column=1, sticky="ew", pady=4)
 
         ttk.Label(frame, text=t("settings.url")).grid(row=1, column=0, sticky="w", pady=4)
-        ttk.Entry(frame, textvariable=url_var, width=46).grid(row=1, column=1, sticky="ew", pady=4)
+        # 下拉可选、也可手写
+        url_box = ttk.Combobox(
+            frame, textvariable=url_var, width=44,
+            values=[v["base_url"] for v in PRESETS.values() if v["base_url"]],
+        )
+        url_box.grid(row=1, column=1, sticky="ew", pady=4)
 
         ttk.Label(frame, text=t("settings.model")).grid(row=2, column=0, sticky="w", pady=4)
-        ttk.Entry(frame, textvariable=model_var, width=46).grid(row=2, column=1, sticky="ew", pady=4)
+        model_box = ttk.Combobox(
+            frame, textvariable=model_var, width=44,
+            values=[v["model"] for v in PRESETS.values() if v["model"]],
+        )
+        model_box.grid(row=2, column=1, sticky="ew", pady=4)
 
         ttk.Label(frame, text=t("settings.key")).grid(row=3, column=0, sticky="w", pady=4)
         ttk.Entry(frame, textvariable=key_var, width=46, show="*").grid(
@@ -367,6 +382,11 @@ class GameReaderApp:
             model_var.set(data["model"])
             if data["api_key"]:
                 key_var.set(data["api_key"])
+            # 该服务商常见的模型/地址填进下拉，方便直接挑
+            models = data.get("models") or []
+            model_box.configure(values=models or [data["model"]])
+            urls = [v["base_url"] for v in PRESETS.values() if v["base_url"]]
+            url_box.configure(values=urls)
 
         preset_box.bind("<<ComboboxSelected>>", apply_preset)
 
@@ -530,6 +550,10 @@ class GameReaderApp:
         return SIDE_KEYS[game][0]
 
     # ------------------------------------------------------------------ 识别
+    def _toggle_fusion(self) -> None:
+        """多帧融合开关：开启后每次识别连抓几帧投票，慢但稳。"""
+        self._append(t("log.fusion_on") if self.fusion_var.get() else t("log.fusion_off"))
+
     def _toggle_auto(self) -> None:
         if not self.auto_var.get():
             self._stop_auto()
@@ -593,11 +617,19 @@ class GameReaderApp:
 
     def _recognize(self, monitor: Monitor) -> None:
         t0 = time.time()
+        frames: list = []
         with Grabber(backend="auto", region=monitor.rect) as grabber:
             # 变动后连抓几张，取「完全不动」的那张，避免抓到动画中间
             frame, _shots = grab_stable(grabber)
             if frame is None:
                 frame = grabber.grab()
+            frames.append(frame)
+            # 开了多帧融合就再抓两张，后面逐格投票
+            if self.fusion_var.get():
+                for _ in range(2):
+                    extra, _n = grab_stable(grabber, max_wait_ms=200)
+                    if extra is not None:
+                        frames.append(extra)
         t1 = time.time()
 
         game = self.current_game()
@@ -634,6 +666,29 @@ class GameReaderApp:
             cfg["quad"] = quad
         adapter = adapter_mod.create(game, cfg)
         state = adapter.read(frame)
+
+        # 多帧融合：同一局面多识别几帧，逐格投票取多数
+        if self.fusion_var.get() and len(frames) > 1 and state.board:
+            from .fusion import vote_board
+
+            boards = [state.board]
+            for extra_frame in frames[1:]:
+                try:
+                    extra_state = adapter.read(extra_frame)
+                    if extra_state.board:
+                        boards.append(extra_state.board)
+                except Exception:
+                    continue
+            if len(boards) > 1:
+                merged, confidence = vote_board(boards)
+                state.board = merged
+                state.extra["fusion_frames"] = len(boards)
+                from .fusion import unreliable
+
+                unsure = unreliable(confidence)
+                if unsure:
+                    state.extra["fusion_unsure"] = unsure
+
         total_ms = (time.time() - t0) * 1000.0
 
         result = build_analysis(

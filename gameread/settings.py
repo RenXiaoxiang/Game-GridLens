@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -22,34 +23,45 @@ DEFAULTS: dict = {
     "timeout": 60,
 }
 
-# 常见服务商预设，界面上可以一键切换
+# 常见服务商预设：界面上的下拉框据此填充，也允许手写
 PRESETS = {
     "Ollama（本地）": {
         "base_url": "http://127.0.0.1:11434/v1",
         "model": "qwen2.5:7b",
         "api_key": "ollama",
+        "models": ["qwen2.5:7b", "qwen2.5:14b", "llama3.1:8b", "deepseek-r1:7b"],
     },
     "DeepSeek": {
         "base_url": "https://api.deepseek.com/v1",
         "model": "deepseek-chat",
         "api_key": "",
+        "models": ["deepseek-chat", "deepseek-reasoner"],
     },
     "OpenAI": {
         "base_url": "https://api.openai.com/v1",
         "model": "gpt-4o-mini",
         "api_key": "",
+        "models": ["gpt-4o-mini", "gpt-4o", "gpt-4.1-mini", "o4-mini"],
     },
     "通义千问": {
         "base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
         "model": "qwen-plus",
         "api_key": "",
+        "models": ["qwen-plus", "qwen-max", "qwen-turbo", "qwen-vl-max"],
     },
     "Kimi": {
         "base_url": "https://api.moonshot.cn/v1",
         "model": "moonshot-v1-8k",
         "api_key": "",
+        "models": ["moonshot-v1-8k", "moonshot-v1-32k", "moonshot-v1-128k"],
     },
-    "自定义": {"base_url": "", "model": "", "api_key": ""},
+    "智谱 GLM": {
+        "base_url": "https://open.bigmodel.cn/api/paas/v4",
+        "model": "glm-4-flash",
+        "api_key": "",
+        "models": ["glm-4-flash", "glm-4-plus", "glm-4-air"],
+    },
+    "自定义": {"base_url": "", "model": "", "api_key": "", "models": []},
 }
 
 
@@ -131,3 +143,56 @@ def engine_status() -> dict:
         else:
             result[key] = "文件不存在"
     return result
+
+
+# ------------------------------------------------------------------ 自动发现
+MODELS_DIR = PROJECT_ROOT / "models"
+
+
+def discover_models() -> dict:
+    """扫描 ``models/`` 目录，找出可用的引擎。
+
+    约定：把引擎放进来就能用，不用手动填路径。::
+
+        models/katago/katago.exe
+        models/katago/*.bin.gz
+        models/katago/*gtp*.cfg
+        models/mortal/            (Mortal 仓库)
+
+    找不到的项返回空字符串。
+    """
+    found = {"katago_path": "", "katago_model": "", "katago_config": "", "mortal_command": ""}
+
+    # 优先选不依赖 CUDA 运行库的版本：CUDA 版在没装 cuDNN 的机器上会直接
+    # 报 0xC0000135（缺 DLL），eigen(CPU) 版则到处能跑。
+    candidates = sorted(
+        (p for p in MODELS_DIR.rglob("katago.exe") if p.is_file()),
+        key=lambda p: (0 if "eigen" in str(p).lower() else 1, len(str(p))),
+    )
+    if candidates:
+        found["katago_path"] = str(candidates[0].relative_to(PROJECT_ROOT))
+
+    if found["katago_path"]:
+        base = MODELS_DIR / Path(found["katago_path"]).parent
+        weights = sorted(base.glob("*.bin.gz")) or sorted(MODELS_DIR.rglob("*.bin.gz"))
+        if weights:
+            found["katago_model"] = str(weights[0].relative_to(PROJECT_ROOT))
+        configs = sorted(base.glob("*gtp*.cfg")) or sorted(MODELS_DIR.rglob("*gtp*.cfg"))
+        if configs:
+            found["katago_config"] = str(configs[0].relative_to(PROJECT_ROOT))
+
+    mortal_dir = MODELS_DIR / "mortal"
+    if mortal_dir.is_dir() and any(mortal_dir.iterdir()):
+        found["mortal_command"] = f"{sys.executable} -m mortal"
+
+    return found
+
+
+def effective_engines() -> dict:
+    """配置优先，没填的用自动发现补上。"""
+    cfg = dict(load_engines())
+    found = discover_models()
+    for key, value in found.items():
+        if not str(cfg.get(key) or "").strip():
+            cfg[key] = value
+    return cfg

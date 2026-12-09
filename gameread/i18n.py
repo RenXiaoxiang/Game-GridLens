@@ -611,4 +611,22 @@ STRINGS: dict[str, dict[str, str]] = {
         "de": "Leer = aus. KataGo: exe-Pfad; Mortal: Startbefehl",
         "it": "Vuoto = disattivato. KataGo: percorso exe; Mortal: comando",
     },
+    "btn.fusion": {
+        "zh": "多帧融合", "en": "Multi-frame", "ja": "複数フレーム", "ru": "Мультикадр",
+        "fr": "Multi-images", "de": "Mehrbild", "it": "Multi-frame",
+    },
+    "log.fusion_on": {
+        "zh": "多帧融合已开启（识别变慢约 3 倍，结果更稳）",
+        "en": "Multi-frame on (about 3x slower, steadier result)",
+        "ja": "複数フレーム有効（約3倍遅いが安定）",
+        "ru": "Мультикадр включён (в ~3 раза медленнее, но надёжнее)",
+        "fr": "Multi-images activé (~3x plus lent, plus stable)",
+        "de": "Mehrbild an (~3x langsamer, stabiler)",
+        "it": "Multi-frame attivo (~3x più lento, più stabile)",
+    },
+    "log.fusion_off": {
+        "zh": "多帧融合已关闭", "en": "Multi-frame off", "ja": "複数フレーム無効",
+        "ru": "Мультикадр выключен", "fr": "Multi-images désactivé",
+        "de": "Mehrbild aus", "it": "Multi-frame disattivato",
+    },
 }

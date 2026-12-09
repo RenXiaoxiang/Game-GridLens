@@ -24,3 +24,7 @@ tests/demo_saved.png
 # 用户自己的 API key 和引擎路径，绝对不要提交
 configs/llm.json
 configs/engines.json
+
+# 模型/引擎文件太大，不进仓库（放到 models/ 目录即可自动发现）
+models/*
+!models/README.md

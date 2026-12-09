@@ -83,9 +83,9 @@ def _go_engine():
     global _GO_ENGINE
     if _GO_ENGINE is not None:
         return _GO_ENGINE
-    from .settings import load_engines
+    from .settings import effective_engines
 
-    cfg = load_engines()
+    cfg = effective_engines()
     path = str(cfg.get("katago_path") or "").strip()
     if not path:
         return None
@@ -250,9 +250,9 @@ def _mahjong(state) -> list[str]:
 
 def _mortal_advice(hand, rivers, melds, dora) -> str | None:
     """调 Mortal 拿一句建议；没配置或失败就返回 None。"""
-    from .settings import load_engines
+    from .settings import effective_engines
 
-    cfg = load_engines()
+    cfg = effective_engines()
     command = str(cfg.get("mortal_command") or "").strip()
     if not command:
         return None
