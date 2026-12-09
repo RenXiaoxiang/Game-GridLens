@@ -1,0 +1,96 @@
+2026-12-10 01:43:29+0800: Running with following config:
+allowResignation = true
+lagBuffer = 1.0
+logAllGTPCommunication = true
+logDir = gtp_logs
+logSearchInfo = true
+logSearchInfoForChosenMove = false
+logToStderr = false
+maxTimePondering = 60.0
+maxVisits = 500
+numSearchThreads = 6
+ponderingEnabled = false
+resignConsecTurns = 3
+resignThreshold = -0.90
+rules = tromp-taylor
+searchFactorAfterOnePass = 0.50
+searchFactorAfterTwoPass = 0.25
+searchFactorWhenWinning = 0.40
+searchFactorWhenWinningThreshold = 0.95
+
+2026-12-10 01:43:29+0800: GTP Engine starting...
+2026-12-10 01:43:29+0800: KataGo v1.15.1
+2026-12-10 01:43:29+0800: Using TrompTaylor rules initially, unless GTP/GUI overrides this
+2026-12-10 01:43:29+0800: Using 6 CPU thread(s) for search
+2026-12-10 01:43:29+0800: nnRandSeed0 = 15748757408411128673
+2026-12-10 01:43:29+0800: After dedups: nnModelFile0 = models\katago\kata1-b18c384nbt.bin.gz useFP16 auto useNHWC auto
+2026-12-10 01:43:29+0800: Initializing neural net buffer to be size 19 * 19 exactly
+2026-12-10 01:43:30+0800: Found OpenCL Platform 0: NVIDIA CUDA (NVIDIA Corporation) (OpenCL 3.0 CUDA 13.5.49)
+2026-12-10 01:43:30+0800: Found 1 device(s) on platform 0 with type CPU or GPU or Accelerator
+2026-12-10 01:43:30+0800: Found OpenCL Device 0: NVIDIA GeForce RTX 5090 D (NVIDIA Corporation) (score 11000300)
+2026-12-10 01:43:30+0800: Creating context for OpenCL Platform: NVIDIA CUDA (NVIDIA Corporation) (OpenCL 3.0 CUDA 13.5.49)
+2026-12-10 01:43:30+0800: Using OpenCL Device 0: NVIDIA GeForce RTX 5090 D (NVIDIA Corporation) OpenCL 3.0 CUDA (Extensions: cl_khr_global_int32_base_atomics cl_khr_global_int32_extended_atomics cl_khr_local_int32_base_atomics cl_khr_local_int32_extended_atomics cl_khr_fp64 cl_khr_3d_image_writes cl_khr_byte_addressable_store cl_khr_icd cl_khr_gl_sharing cl_nv_compiler_options cl_nv_device_attribute_query cl_nv_pragma_unroll cl_nv_d3d10_sharing cl_khr_d3d10_sharing cl_nv_d3d11_sharing cl_nv_copy_opts cl_nv_create_buffer cl_khr_int64_base_atomics cl_khr_int64_extended_atomics cl_khr_device_uuid cl_khr_pci_bus_info cl_khr_external_semaphore cl_khr_external_memory cl_khr_external_semaphore_win32 cl_khr_external_memory_win32 cl_khr_semaphore)
+2026-12-10 01:43:30+0800: Loaded tuning parameters from: C:\Users\Administrator\Desktop\Abc\Game-GridLens\models\katago-opencl/KataGoData/opencltuning/tune11_gpuNVIDIAGeForceRTX5090D_x19_y19_c384_mv14.txt
+2026-12-10 01:43:30+0800: OpenCL backend thread 0: Model version 14
+2026-12-10 01:43:30+0800: OpenCL backend thread 0: Model name: kata1-b18c384nbt-s9996604416-d4316597426
+2026-12-10 01:43:31+0800: OpenCL backend thread 0: FP16Storage true FP16Compute false FP16TensorCores true FP16TensorCoresFor1x1 false
+2026-12-10 01:43:31+0800: Loaded neural net with nnXLen 19 nnYLen 19
+2026-12-10 01:43:31+0800: Initializing board with boardXSize 19 boardYSize 19
+2026-12-10 01:43:31+0800: Loaded config models\katago-opencl\default_gtp.cfg
+2026-12-10 01:43:31+0800: Loaded model models\katago\kata1-b18c384nbt.bin.gz
+2026-12-10 01:43:31+0800: Model name: kata1-b18c384nbt-s9996604416-d4316597426
+2026-12-10 01:43:31+0800: GTP ready, beginning main protocol loop
+2026-12-10 01:43:31+0800: Controller: boardsize 19
+2026-12-10 01:43:31+0800: = 
+2026-12-10 01:43:31+0800: Controller: komi 6.5
+2026-12-10 01:43:31+0800: = 
+2026-12-10 01:43:31+0800: Controller: clear_board
+2026-12-10 01:43:31+0800: = 
+2026-12-10 01:43:31+0800: Controller: play B D16
+2026-12-10 01:43:31+0800: = 
+2026-12-10 01:43:31+0800: Controller: play W Q4
+2026-12-10 01:43:31+0800: = 
+2026-12-10 01:43:31+0800: Controller: genmove B
+2026-12-10 01:43:31+0800: MoveNum: 2 HASH: 4DCB937C73CF08FDB64ECD5ECA4DD9B1
+   A B C D E F G H J K L M N O P Q R S T
+19 . . . . . . . . . . . . . . . . . . .
+18 . . . . . . . . . . . . . . . . . . .
+17 . . . . . . . . . . . . . . . . . . .
+16 . . . X1. . . . . . . . . . . . . . .
+15 . . . . . . . . . . . . . . . . . . .
+14 . . . . . . . . . . . . . . . . . . .
+13 . . . . . . . . . . . . . . . . . . .
+12 . . . . . . . . . . . . . . . . . . .
+11 . . . . . . . . . . . . . . . . . . .
+10 . . . . . . . . . . . . . . . . . . .
+ 9 . . . . . . . . . . . . . . . . . . .
+ 8 . . . . . . . . . . . . . . . . . . .
+ 7 . . . . . . . . . . . . . . . . . . .
+ 6 . . . . . . . . . . . . . . . . . . .
+ 5 . . . . . . . . . . . . . . . . . . .
+ 4 . . . . . . . . . . . . . . . O2. . .
+ 3 . . . . . . . . . . . . . . . . @ . .
+ 2 . . . . . . . . . . . . . . . . . . .
+ 1 . . . . . . . . . . . . . . . . . . .
+
+koPOSITIONALscoreAREAtaxNONEsui1komi6.5
+Time taken: 0.656
+Root visits: 505
+New playouts: 505
+NN rows: 463
+NN batches: 155
+NN avg batch size: 2.9871
+PV: Q16 D4 R3 R4 Q3 P4 O3 R17 R16 Q17 P16 O18 N2 R9 F3 Q12 C3
+Tree:
+: T  13.44c W  13.18c S   0.33c ( +0.5 L  +0.3) N     505  --  Q16 D4 R3 R4 Q3 P4 O3
+---Black(^)---
+Q16 : T  13.73c W  13.47c S   0.35c ( +0.6 L  +0.3) LCB   12.99c P 23.12% WF 552.6 PSV     614 N     196  --  Q16 D4 R3 R4 Q3 P4 O3 R17
+R3  : T  13.66c W  13.31c S   0.32c ( +0.5 L  +0.4) LCB   12.96c P 22.24% WF 575.3 PSV     574 N     211  --  R3 R4 Q3 P4 P3 O3 O2 Q17
+Q17 : T  12.60c W  12.52c S   0.34c ( +0.5 L  +0.4) LCB   11.07c P  2.51% WF 105.7 PSV      20 N      39  --  Q17 D4 C3 C4 D3 E4 F2 R15
+R16 : T  12.60c W  12.65c S   0.33c ( +0.5 L  +0.3) LCB   11.02c P  2.43% WF 114.2 PSV      19 N      42  --  R16 D4 C3 C4 D3 E4 F2 C17
+R6  : T  11.39c W  10.94c S   0.19c ( +0.4 L  +0.3) LCB    4.19c P  3.03% WF  25.7 PSV      13 N      10  --  R6 Q16 D4 R5 Q6 O4
+Q15 : T  11.05c W  11.22c S   0.15c ( +0.4 L  +0.3) LCB  -62.89c P  1.17% WF   8.5 PSV       4 N       3  --  Q15 Q17 D4
+P16 : T  10.10c W  10.51c S   0.19c ( +0.4 L  +0.2) LCB -139.68c P  1.05% WF   5.5 PSV       3 N       2  --  P16 D4
+F17 : T   9.66c W   9.57c S   0.09c ( +0.3 L  +0.1) LCB -340.34c P  0.75% WF   2.7 PSV       2 N       1  --  F17
+
+2026-12-10 01:43:31+0800: = R3

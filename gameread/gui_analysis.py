@@ -112,27 +112,25 @@ def _go(state) -> list[str]:
         t("an.winrate", a=f"{terr['black']:.0%}", b=f"{terr['white']:.0%}"),
     ]
 
-    # 配了 KataGo 就用引擎精算，否则上面的估算是最终结果
+    # 配了 KataGo 就用引擎算一步推荐着法
     engine = _go_engine()
     if engine is not None and state.board:
         try:
+            from .engines import rc_to_gtp
+
             engine.clear()
             size = len(state.board)
             for r, row in enumerate(state.board):
                 for c, cell in enumerate(row):
                     if cell in ("B", "W"):
                         engine.play(cell, r, c)
-            info = engine.winrate("B")
-            rate = info.get("winrate")
-            if rate is not None:
-                metrics.insert(
-                    0,
-                    t("an.winrate", a=f"{rate:.0%}", b=f"{1 - rate:.0%}") + "  [KataGo]",
-                )
-            if info.get("move_gtp"):
-                metrics.append(f"KataGo 推荐：{info['move_gtp']}")
+            move = engine.genmove("B")
+            if move is not None:
+                metrics.append(f"KataGo 推荐：{rc_to_gtp(move[0], move[1], size)}")
+            else:
+                metrics.append("KataGo：本步建议 pass")
         except Exception as exc:
-            metrics.append(f"KataGo：{exc}")
+            metrics.append(f"KataGo：{str(exc)[:60]}")
 
     return metrics
 

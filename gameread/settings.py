@@ -217,7 +217,8 @@ def discover_models() -> dict:
         found["katago_path"] = str(chosen.relative_to(PROJECT_ROOT))
 
     if found["katago_path"]:
-        base = MODELS_DIR / Path(found["katago_path"]).parent
+        # katago_path 是相对项目根目录的，不是相对 models/
+        base = PROJECT_ROOT / Path(found["katago_path"]).parent
         weights = sorted(base.glob("*.bin.gz")) or sorted(MODELS_DIR.rglob("*.bin.gz"))
         if weights:
             found["katago_model"] = str(weights[0].relative_to(PROJECT_ROOT))
