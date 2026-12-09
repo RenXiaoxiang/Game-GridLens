@@ -1,0 +1,158 @@
+"""把识别到的牌局转成 mjai 格式，可喂给 Mortal 等日麻 AI。
+
+mjai 是日麻 AI 圈通用的对局记录格式，每行一个 JSON 事件：
+
+    {"type":"start_game"}
+    {"type":"tsumo","actor":0,"pai":"1m"}
+    {"type":"dahai","actor":0,"pai":"1m","tsumogiri":true}
+    {"type":"pon","actor":1,"target":0,"pai":"1m","consumed":["1m","1m"]}
+
+牌名规则和本项目不同：mjai 用 ``1m/2p/3s`` 表示数牌，字牌用
+``E S W N P F C``（东南西北白发中），所以要做一层转换。
+
+参考：https://github.com/Equim-chan/mjai
+"""
+
+from __future__ import annotations
+
+import json
+from collections import Counter
+
+from .mahjong import tile_index, tile_name
+
+# 本项目字牌（1z~7z） -> mjai 字母
+HONOR_MAP = {"1z": "E", "2z": "S", "3z": "W", "4z": "N", "5z": "P", "6z": "F", "7z": "C"}
+HONOR_BACK = {v: k for k, v in HONOR_MAP.items()}
+
+# 玩家编号约定：0 = 自己（下家 1、对家 2、上家 3）
+SEAT_INDEX = {"self": 0, "right": 1, "top": 2, "left": 3}
+
+
+def to_mjai_pai(card: str) -> str | None:
+    """本项目牌名 -> mjai 牌名。"""
+    if card in HONOR_MAP:
+        return HONOR_MAP[card]
+    if len(card) == 2 and card[0].isdigit() and card[1] in "mps":
+        return card
+    return None
+
+
+def from_mjai_pai(pai: str) -> str | None:
+    """mjai 牌名 -> 本项目牌名。"""
+    if pai in HONOR_BACK:
+        return HONOR_BACK[pai]
+    if len(pai) == 2 and pai[0].isdigit() and pai[1] in "mps":
+        return pai
+    return None
+
+
+def _clean(cards: list[str]) -> list[str]:
+    out = []
+    for card in cards:
+        pai = to_mjai_pai(card)
+        if pai:
+            out.append(pai)
+    return out
+
+
+def build_game(
+    hand: list[str],
+    rivers: dict[str, list[str]] | None = None,
+    melds: dict[str, list[str]] | None = None,
+    *,
+    dora: list[str] | None = None,
+    bakaze: str = "E",
+    kyoku: int = 1,
+    honba: int = 0,
+    scores: list[int] | None = None,
+) -> list[dict]:
+    """从当前画面生成一段最小可用的 mjai 对局。
+
+    只包含「已经发生、且能从画面看到」的部分：配牌、摸切、副露。
+    别人的暗牌和山牌无法得知，所以不做补充——mjai 消费端能接受不完整的记录，
+    Mortal 这类工具主要看「当前手牌 + 牌河 + 副露」来评分。
+    """
+    rivers = rivers or {}
+    melds = melds or {}
+
+    events: list[dict] = [{"type": "start_game", "names": ["self", "right", "top", "left"]}]
+
+    tehais = [[] for _ in range(4)]
+    tehais[0] = _clean(hand)
+    for who, seat in SEAT_INDEX.items():
+        if who == "self":
+            continue
+        # 别人的手牌看不到，用占位未知牌补齐（mjai 允许 "?"）
+        tehais[seat] = ["?"] * 13
+
+    events.append(
+        {
+            "type": "start_kyoku",
+            "bakaze": bakaze,
+            "kyoku": kyoku,
+            "honba": honba,
+            "kyotaku": 0,
+            "oya": 0,
+            "dora_marker": (to_mjai_pai(dora[0]) if dora else "?"),
+            "scores": scores or [25000, 25000, 25000, 25000],
+            "tehais": tehais,
+        }
+    )
+
+    # 按打出顺序补事件：牌河能看出顺序，但看不出中间有没有摸牌，
+    # 所以按「摸 → 打」循环补，这对 AI 判断局面足够。
+    max_len = max((len(rivers.get(w) or []) for w in SEAT_INDEX), default=0)
+    for turn in range(max_len):
+        for who, seat in SEAT_INDEX.items():
+            river = rivers.get(who) or []
+            if turn >= len(river):
+                continue
+            pai = to_mjai_pai(river[turn])
+            if not pai:
+                continue
+            # 自己的回合：先摸一张未知牌再打
+            if who == "self":
+                events.append({"type": "tsumo", "actor": seat, "pai": "?"})
+            events.append(
+                {"type": "dahai", "actor": seat, "pai": pai, "tsumogiri": False}
+            )
+
+    # 副露
+    for who, seat in SEAT_INDEX.items():
+        cards = _clean(melds.get(who) or [])
+        if not cards:
+            continue
+        if len(cards) >= 3:
+            events.append(
+                {
+                    "type": "pon",
+                    "actor": seat,
+                    "target": (seat + 3) % 4,
+                    "pai": cards[0],
+                    "consumed": cards[1:3],
+                }
+            )
+
+    events.append({"type": "end_kyoku"})
+    return events
+
+
+def to_jsonl(events: list[dict]) -> str:
+    """转成 mjai 的 JSONL 文本（每行一个事件）。"""
+    return "\n".join(json.dumps(e, ensure_ascii=False) for e in events)
+
+
+def from_events(tracker_events: list[dict], hand: list[str], rivers: dict, melds: dict) -> list[dict]:
+    """把 :class:`MahjongTracker` 的事件流直接转成 mjai。"""
+    return build_game(hand, rivers, melds)
+
+
+def summarize(events: list[dict]) -> dict:
+    """给界面用的统计。"""
+    counts = Counter(e.get("type") for e in events)
+    return {
+        "events": len(events),
+        "tsumo": counts.get("tsumo", 0),
+        "dahai": counts.get("dahai", 0),
+        "pon": counts.get("pon", 0),
+    }

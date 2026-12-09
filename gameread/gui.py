@@ -192,6 +192,9 @@ class GameReaderApp:
         )
         self.chk_auto.pack(side="left", padx=(10, 3))
 
+        self.btn_settings = ttk.Button(bar, text=t("btn.settings"), command=self._open_settings)
+        self.btn_settings.pack(side="left", padx=(10, 3))
+
         body = ttk.Frame(root, padding=(10, 0, 10, 0))
         body.pack(fill="both", expand=True)
         body.columnconfigure(0, weight=3)
@@ -277,6 +280,99 @@ class GameReaderApp:
         self.lbl_lang = ttk.Label(statusbar, text=t("label.language"), padding=(0, 5))
         self.lbl_lang.pack(side="right", padx=(0, 6))
 
+    # ------------------------------------------------------------------ 设置
+    def _open_settings(self) -> None:
+        """大模型 API 设置对话框：填地址、模型、Key，可测试连接。"""
+        from .settings import PRESETS, load_llm, save_llm
+
+        cfg = load_llm()
+        win = tk.Toplevel(self.root)
+        win.title(t("settings.title"))
+        win.geometry("540x310")
+        win.transient(self.root)
+        win.grab_set()
+
+        frame = ttk.Frame(win, padding=14)
+        frame.pack(fill="both", expand=True)
+        frame.columnconfigure(1, weight=1)
+
+        preset_var = tk.StringVar(value="自定义")
+        url_var = tk.StringVar(value=cfg["base_url"])
+        model_var = tk.StringVar(value=cfg["model"])
+        key_var = tk.StringVar(value=cfg["api_key"])
+        enabled_var = tk.BooleanVar(value=bool(cfg["enabled"]))
+
+        ttk.Label(frame, text=t("settings.preset")).grid(row=0, column=0, sticky="w", pady=4)
+        preset_box = ttk.Combobox(
+            frame, textvariable=preset_var, state="readonly",
+            values=list(PRESETS), width=30,
+        )
+        preset_box.grid(row=0, column=1, sticky="ew", pady=4)
+
+        ttk.Label(frame, text=t("settings.url")).grid(row=1, column=0, sticky="w", pady=4)
+        ttk.Entry(frame, textvariable=url_var, width=46).grid(row=1, column=1, sticky="ew", pady=4)
+
+        ttk.Label(frame, text=t("settings.model")).grid(row=2, column=0, sticky="w", pady=4)
+        ttk.Entry(frame, textvariable=model_var, width=46).grid(row=2, column=1, sticky="ew", pady=4)
+
+        ttk.Label(frame, text=t("settings.key")).grid(row=3, column=0, sticky="w", pady=4)
+        ttk.Entry(frame, textvariable=key_var, width=46, show="*").grid(
+            row=3, column=1, sticky="ew", pady=4
+        )
+
+        ttk.Checkbutton(frame, text=t("settings.enable"), variable=enabled_var).grid(
+            row=4, column=0, columnspan=2, sticky="w", pady=(10, 4)
+        )
+
+        status_var = tk.StringVar(value="")
+        ttk.Label(frame, textvariable=status_var, foreground="#7b818c").grid(
+            row=5, column=0, columnspan=2, sticky="w", pady=4
+        )
+
+        def apply_preset(_event=None) -> None:
+            data = PRESETS.get(preset_var.get())
+            if not data:
+                return
+            url_var.set(data["base_url"])
+            model_var.set(data["model"])
+            if data["api_key"]:
+                key_var.set(data["api_key"])
+
+        preset_box.bind("<<ComboboxSelected>>", apply_preset)
+
+        def do_test() -> None:
+            from .coach import LLMClient
+
+            status_var.set(t("settings.testing"))
+            win.update_idletasks()
+            client = LLMClient(
+                base_url=url_var.get().strip(),
+                model=model_var.get().strip(),
+                api_key=key_var.get().strip() or "none",
+                timeout=15,
+            )
+            reply = client.chat("You are a test.", "Reply with OK only.")
+            status_var.set(t("settings.ok") if reply else t("settings.fail", err="no response"))
+
+        def do_save() -> None:
+            save_llm(
+                {
+                    "enabled": enabled_var.get(),
+                    "base_url": url_var.get().strip(),
+                    "model": model_var.get().strip(),
+                    "api_key": key_var.get().strip(),
+                    "timeout": cfg.get("timeout", 60),
+                }
+            )
+            self._append(t("settings.saved"))
+            win.destroy()
+
+        buttons = ttk.Frame(frame)
+        buttons.grid(row=6, column=0, columnspan=2, sticky="e", pady=(12, 0))
+        ttk.Button(buttons, text=t("settings.test"), command=do_test).pack(side="left", padx=4)
+        ttk.Button(buttons, text=t("settings.cancel"), command=win.destroy).pack(side="left", padx=4)
+        ttk.Button(buttons, text=t("settings.save"), command=do_save).pack(side="left", padx=4)
+
     # ------------------------------------------------------------------ 多语言
     def _on_language_change(self) -> None:
         """切换语言：换全局语言包，再把界面上所有静态文本刷一遍。"""
@@ -302,6 +398,7 @@ class GameReaderApp:
         self.btn_save.configure(text=t("btn.save"))
         self.btn_baseline.configure(text=t("btn.baseline"))
         self.chk_auto.configure(text=t("btn.auto"))
+        self.btn_settings.configure(text=t("btn.settings"))
         self.status.configure(text=t("status.ready"))
         if self._last_frame is None:
             self.preview.configure(text=t("hint.start"))

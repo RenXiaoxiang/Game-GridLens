@@ -503,4 +503,84 @@ STRINGS: dict[str, dict[str, str]] = {
         "ru": "тринадцать сирот", "fr": "treize orphelins",
         "de": "dreizehn Waisen", "it": "tredici orfani",
     },
+    # ------------------------------------------------------------ 设置对话框
+    "btn.settings": {
+        "zh": "设置", "en": "Settings", "ja": "設定", "ru": "Настройки",
+        "fr": "Réglages", "de": "Einstellungen", "it": "Impostazioni",
+    },
+    "settings.title": {
+        "zh": "大模型设置", "en": "LLM Settings", "ja": "LLM 設定",
+        "ru": "Настройки LLM", "fr": "Réglages LLM",
+        "de": "LLM-Einstellungen", "it": "Impostazioni LLM",
+    },
+    "settings.preset": {
+        "zh": "服务商", "en": "Provider", "ja": "プロバイダ", "ru": "Провайдер",
+        "fr": "Fournisseur", "de": "Anbieter", "it": "Fornitore",
+    },
+    "settings.url": {
+        "zh": "接口地址", "en": "Base URL", "ja": "エンドポイント", "ru": "Адрес API",
+        "fr": "URL de base", "de": "Basis-URL", "it": "URL base",
+    },
+    "settings.model": {
+        "zh": "模型名", "en": "Model", "ja": "モデル名", "ru": "Модель",
+        "fr": "Modèle", "de": "Modell", "it": "Modello",
+    },
+    "settings.key": {
+        "zh": "API Key", "en": "API Key", "ja": "APIキー", "ru": "API-ключ",
+        "fr": "Clé API", "de": "API-Schlüssel", "it": "Chiave API",
+    },
+    "settings.enable": {
+        "zh": "启用大模型解说", "en": "Enable LLM commentary", "ja": "LLM解説を有効化",
+        "ru": "Включить пояснения LLM", "fr": "Activer les commentaires LLM",
+        "de": "LLM-Kommentar aktivieren", "it": "Attiva commenti LLM",
+    },
+    "settings.test": {
+        "zh": "测试连接", "en": "Test", "ja": "接続テスト", "ru": "Проверить",
+        "fr": "Tester", "de": "Testen", "it": "Prova",
+    },
+    "settings.save": {
+        "zh": "保存", "en": "Save", "ja": "保存", "ru": "Сохранить",
+        "fr": "Enregistrer", "de": "Speichern", "it": "Salva",
+    },
+    "settings.cancel": {
+        "zh": "取消", "en": "Cancel", "ja": "キャンセル", "ru": "Отмена",
+        "fr": "Annuler", "de": "Abbrechen", "it": "Annulla",
+    },
+    "settings.testing": {
+        "zh": "正在测试……", "en": "Testing…", "ja": "テスト中…", "ru": "Проверка…",
+        "fr": "Test en cours…", "de": "Teste…", "it": "Verifica…",
+    },
+    "settings.ok": {
+        "zh": "连接成功", "en": "Connected", "ja": "接続成功", "ru": "Успешно",
+        "fr": "Connexion réussie", "de": "Verbunden", "it": "Connesso",
+    },
+    "settings.fail": {
+        "zh": "连接失败：{err}", "en": "Failed: {err}", "ja": "失敗：{err}",
+        "ru": "Ошибка: {err}", "fr": "Échec : {err}", "de": "Fehlgeschlagen: {err}",
+        "it": "Fallito: {err}",
+    },
+    "settings.saved": {
+        "zh": "已保存到 configs/llm.json", "en": "Saved to configs/llm.json",
+        "ja": "configs/llm.json に保存しました", "ru": "Сохранено в configs/llm.json",
+        "fr": "Enregistré dans configs/llm.json",
+        "de": "Gespeichert in configs/llm.json", "it": "Salvato in configs/llm.json",
+    },
+    "mahjong.win": {
+        "zh": "和牌：{yaku} —— {han} 番 {fu} 符，约 {points} 点",
+        "en": "Win: {yaku} — {han} han {fu} fu, ~{points} pts",
+        "ja": "和了：{yaku} — {han}翻{fu}符、約{points}点",
+        "ru": "Выигрыш: {yaku} — {han} хан, {fu} фу, ~{points} очков",
+        "fr": "Main gagnante : {yaku} — {han} han {fu} fu, ~{points} pts",
+        "de": "Gewonnen: {yaku} — {han} Han {fu} Fu, ~{points} Pkt.",
+        "it": "Vittoria: {yaku} — {han} han {fu} fu, ~{points} punti",
+    },
+    "mahjong.mjai": {
+        "zh": "牌局可导出为 mjai（可喂给 Mortal 等 AI）",
+        "en": "Game can be exported as mjai (feeds Mortal and similar AIs)",
+        "ja": "mjai 形式で出力可能（Mortal などに渡せます）",
+        "ru": "Партию можно выгрузить в mjai (для Mortal и подобных)",
+        "fr": "Partie exportable en mjai (pour Mortal et autres)",
+        "de": "Partie als mjai exportierbar (für Mortal u. Ä.)",
+        "it": "Partita esportabile in mjai (per Mortal e simili)",
+    },
 }

@@ -157,6 +157,29 @@ def _mahjong(state) -> list[str]:
         metrics.append(t("an.remaining", tiles=tiles))
     metrics.append(t("an.yaku", yaku="、".join(info["yaku"])))
 
+    # 已经和牌：给出役种、番数、符数、点数
+    if shanten < 0:
+        from .i18n import get_language
+        from .skill.riichi import analyze_hand
+
+        result = analyze_hand(hand, melds, closed=not melds, tsumo=False)
+        if result["yaku"]:
+            use_zh = get_language() == "zh"
+            names = "、".join(
+                f"{(y['cn'] if use_zh else y['en'])}({y['han']})"
+                for y in result["yaku"][:4]
+            )
+            metrics.insert(
+                0,
+                t(
+                    "mahjong.win",
+                    yaku=names,
+                    han=result["han"],
+                    fu=result["fu"],
+                    points=result["points"],
+                ),
+            )
+
     counted = {who: len(tiles) for who, tiles in rivers.items() if tiles}
     if counted:
         parts = "，".join(f"{WHO_CN.get(who, who)} {n} 张" for who, n in counted.items())

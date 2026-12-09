@@ -33,7 +33,8 @@ def main() -> int:
     print("\n=== 疑似漏翻（和中文完全一样，且含汉字）===")
     for key, entry in STRINGS.items():
         for lang in LANGUAGES:
-            if lang == "zh":
+            # 日语和中文共用汉字，「保存」「設定」这种本来就该一样，不算漏翻
+            if lang in ("zh", "ja"):
                 continue
             text = entry.get(lang, "")
             if text and text == entry.get("zh") and re.search(r"[\u4e00-\u9fff]", text):
