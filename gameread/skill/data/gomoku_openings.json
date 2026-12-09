@@ -1,0 +1,42 @@
+{
+  "rule_note": "标准 15×15。黑先行（黑 1 天元）。白 2 与黑 1 相邻：正交相邻叫「直指」，斜对角相邻叫「斜指」。黑 3 落在以天元为中心的 5×5 区域内，白 2 与黑 3 的组合决定开局名。RIF 规则下共 26 种。",
+  "openings": [
+    {"name": "寒星", "en": "Kansei", "type": "direct", "note": "直指开局，变化平缓，适合稳健型棋手"},
+    {"name": "溪月", "en": "Keigetsu", "type": "direct", "note": "直指开局，黑方偏重外势"},
+    {"name": "疏星", "en": "Sosei", "type": "direct", "note": "直指开局，早期就有复杂攻防"},
+    {"name": "花月", "en": "Kagetsu", "type": "direct", "note": "直指开局中最著名的一种，黑方胜率历史最高"},
+    {"name": "残月", "en": "Zangetsu", "type": "direct", "note": "直指开局，变化较激烈"},
+    {"name": "雨月", "en": "Ugetsu", "type": "direct", "note": "直指开局，黑方先行优势明显"},
+    {"name": "金星", "en": "Kinsei", "type": "direct", "note": "直指开局，讲究快速成势"},
+    {"name": "松月", "en": "Shogetsu", "type": "direct", "note": "直指开局，攻守兼备"},
+    {"name": "丘月", "en": "Kyugetsu", "type": "direct", "note": "直指开局，黑方胜率较高"},
+    {"name": "新月", "en": "Shingetsu", "type": "direct", "note": "直指开局，变化相对温和"},
+    {"name": "瑞星", "en": "Zuisei", "type": "direct", "note": "直指开局，需要精确的次序"},
+    {"name": "山月", "en": "Sangetsu", "type": "direct", "note": "直指开局，黑方主动"},
+    {"name": "游星", "en": "Yusei", "type": "direct", "note": "直指开局，白方有较多防守手段"},
+    {"name": "长星", "en": "Chosei", "type": "indirect", "note": "斜指开局，早期争夺激烈"},
+    {"name": "峡月", "en": "Kyogetsu", "type": "indirect", "note": "斜指开局"},
+    {"name": "水月", "en": "Suigetsu", "type": "indirect", "note": "斜指开局，黑方优势明显"},
+    {"name": "恒星", "en": "Kosei", "type": "indirect", "note": "斜指开局"},
+    {"name": "流星", "en": "Ryusei", "type": "indirect", "note": "斜指开局，节奏快"},
+    {"name": "云月", "en": "Ungetsu", "type": "indirect", "note": "斜指开局"},
+    {"name": "浦月", "en": "Hogetsu", "type": "indirect", "note": "斜指开局中最著名的一种，黑方胜率极高"},
+    {"name": "岚月", "en": "Rangetsu", "type": "indirect", "note": "斜指开局，攻防复杂"},
+    {"name": "银月", "en": "Gingetsu", "type": "indirect", "note": "斜指开局"},
+    {"name": "明星", "en": "Meisei", "type": "indirect", "note": "斜指开局"},
+    {"name": "斜月", "en": "Shagetsu", "type": "indirect", "note": "斜指开局，变化多端"},
+    {"name": "名月", "en": "Meigetsu", "type": "indirect", "note": "斜指开局"},
+    {"name": "彗星", "en": "Suisei", "type": "indirect", "note": "斜指开局，较少见"}
+  ],
+  "tactics": [
+    {"term": "活三", "desc": "三子相连且两端都空，下一手可以变成活四，几乎必胜的威胁"},
+    {"term": "冲四", "desc": "四子相连但一端被堵，下一手能连五，对手必须立即封堵"},
+    {"term": "活四", "desc": "四子相连、两端都空，对手无法同时堵住两端，实际已经赢了"},
+    {"term": "双三", "desc": "同时形成两个活三，对手只能挡一个，另一个会变成活四"},
+    {"term": "四三", "desc": "同时形成冲四和活三，对手挡冲四则活三成活四，是标准的取胜手法"},
+    {"term": "眠三", "desc": "三子相连但一端被堵，威胁较小，需要配合其他方向才能成杀"},
+    {"term": "长连禁手", "desc": "黑方连成六子及以上算输（RIF 有禁规则），白方无此限制"},
+    {"term": "双四禁手", "desc": "黑方一子同时形成两个冲四，属于禁手，判负"},
+    {"term": "三三禁手", "desc": "黑方一子同时形成两个活三，属于禁手，判负"}
+  ]
+}

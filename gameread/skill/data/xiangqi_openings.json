@@ -1,0 +1,141 @@
+{
+  "coord_note": "board 坐标 [行, 列]：行 0 是黑方底线，行 9 是红方底线；列 0 是最左边。",
+  "openings": [
+    {
+      "id": "zhongpao_pingfengma",
+      "name": "中炮对屏风马",
+      "category": "中炮类",
+      "level": "入门",
+      "idea": "最主流的开局。红方炮镇中路直接威胁中卒，黑方双马护中、车守两翼，形成堂堂正正的阵地战。",
+      "moves": [
+        {"side": "red", "cn": "炮二平五", "from": [7, 7], "to": [7, 4]},
+        {"side": "black", "cn": "马8进7", "from": [0, 1], "to": [2, 2]},
+        {"side": "red", "cn": "马二进三", "from": [9, 7], "to": [7, 6]},
+        {"side": "black", "cn": "车9平8", "from": [0, 0], "to": [0, 1]},
+        {"side": "red", "cn": "车一平二", "from": [9, 8], "to": [9, 7]},
+        {"side": "black", "cn": "马2进3", "from": [0, 7], "to": [2, 6]}
+      ]
+    },
+    {
+      "id": "zhongpao_fangongma",
+      "name": "中炮对反宫马",
+      "category": "中炮类",
+      "level": "入门",
+      "idea": "黑方把炮放到士角（反宫马），让出一部分中路换取侧翼的灵活，反击性强。",
+      "moves": [
+        {"side": "red", "cn": "炮二平五", "from": [7, 7], "to": [7, 4]},
+        {"side": "black", "cn": "马2进3", "from": [0, 7], "to": [2, 6]},
+        {"side": "red", "cn": "马二进三", "from": [9, 7], "to": [7, 6]},
+        {"side": "black", "cn": "炮8平6", "from": [2, 1], "to": [2, 3]},
+        {"side": "red", "cn": "车一平二", "from": [9, 8], "to": [9, 7]},
+        {"side": "black", "cn": "马8进7", "from": [0, 1], "to": [2, 2]}
+      ]
+    },
+    {
+      "id": "zhongpao_dantima",
+      "name": "中炮对单提马",
+      "category": "中炮类",
+      "level": "入门",
+      "idea": "黑方只上一匹马守中，另一匹走边路。阵型偏防守，适合喜欢稳守反击的棋手。",
+      "moves": [
+        {"side": "red", "cn": "炮二平五", "from": [7, 7], "to": [7, 4]},
+        {"side": "black", "cn": "马2进3", "from": [0, 7], "to": [2, 6]},
+        {"side": "red", "cn": "马二进三", "from": [9, 7], "to": [7, 6]},
+        {"side": "black", "cn": "马8进9", "from": [0, 1], "to": [2, 0]}
+      ]
+    },
+    {
+      "id": "shunpao",
+      "name": "顺炮直车对横车",
+      "category": "炮类对攻",
+      "level": "入门",
+      "idea": "双方同侧架中炮，正面硬碰硬。红方出直车，黑方起横车绕到侧翼，属于对攻型开局。",
+      "moves": [
+        {"side": "red", "cn": "炮二平五", "from": [7, 7], "to": [7, 4]},
+        {"side": "black", "cn": "炮8平5", "from": [2, 1], "to": [2, 4]},
+        {"side": "red", "cn": "马二进三", "from": [9, 7], "to": [7, 6]},
+        {"side": "black", "cn": "马8进7", "from": [0, 1], "to": [2, 2]},
+        {"side": "red", "cn": "车一平二", "from": [9, 8], "to": [9, 7]},
+        {"side": "black", "cn": "车9进1", "from": [0, 0], "to": [1, 0]}
+      ]
+    },
+    {
+      "id": "liepao",
+      "name": "列炮",
+      "category": "炮类对攻",
+      "level": "入门",
+      "idea": "红方架中炮，黑方在另一侧架炮，形成「列手炮」。双方各攻一翼，火药味很浓。",
+      "moves": [
+        {"side": "red", "cn": "炮二平五", "from": [7, 7], "to": [7, 4]},
+        {"side": "black", "cn": "炮2平5", "from": [2, 7], "to": [2, 4]},
+        {"side": "red", "cn": "马二进三", "from": [9, 7], "to": [7, 6]},
+        {"side": "black", "cn": "马8进7", "from": [0, 1], "to": [2, 2]}
+      ]
+    },
+    {
+      "id": "xianren_zhilu",
+      "name": "仙人指路对卒底炮",
+      "category": "兵类",
+      "level": "入门",
+      "idea": "红方先挺七路兵试探，不急着定阵型。黑方用卒底炮应对，双方都在保留变化。",
+      "moves": [
+        {"side": "red", "cn": "兵七进一", "from": [6, 2], "to": [5, 2]},
+        {"side": "black", "cn": "炮2平3", "from": [2, 7], "to": [2, 6]},
+        {"side": "red", "cn": "炮二平五", "from": [7, 7], "to": [7, 4]},
+        {"side": "black", "cn": "马8进7", "from": [0, 1], "to": [2, 2]}
+      ]
+    },
+    {
+      "id": "feixiang",
+      "name": "飞相局",
+      "category": "相类",
+      "level": "入门",
+      "idea": "红方先飞相稳固中路，不急于进攻，属于稳健型开局，讲究后发制人。",
+      "moves": [
+        {"side": "red", "cn": "相三进五", "from": [9, 6], "to": [7, 4]},
+        {"side": "black", "cn": "马8进7", "from": [0, 1], "to": [2, 2]},
+        {"side": "red", "cn": "马二进三", "from": [9, 7], "to": [7, 6]},
+        {"side": "black", "cn": "卒7进1", "from": [3, 2], "to": [4, 2]}
+      ]
+    },
+    {
+      "id": "qima",
+      "name": "起马局",
+      "category": "马类",
+      "level": "入门",
+      "idea": "红方先出马占要道，阵型灵活，可以随时转成中炮、飞相或屏风马。",
+      "moves": [
+        {"side": "red", "cn": "马二进三", "from": [9, 7], "to": [7, 6]},
+        {"side": "black", "cn": "卒7进1", "from": [3, 2], "to": [4, 2]},
+        {"side": "red", "cn": "车一平二", "from": [9, 8], "to": [9, 7]},
+        {"side": "black", "cn": "马8进7", "from": [0, 1], "to": [2, 2]}
+      ]
+    },
+    {
+      "id": "guogongpao",
+      "name": "过宫炮",
+      "category": "炮类",
+      "level": "进阶",
+      "idea": "红炮平到六路，避开中路正面对攻，把矛头指向黑方侧翼，路子偏稳中带攻。",
+      "moves": [
+        {"side": "red", "cn": "炮二平六", "from": [7, 7], "to": [7, 3]},
+        {"side": "black", "cn": "马8进7", "from": [0, 1], "to": [2, 2]},
+        {"side": "red", "cn": "马二进三", "from": [9, 7], "to": [7, 6]},
+        {"side": "black", "cn": "车9平8", "from": [0, 0], "to": [0, 1]}
+      ]
+    },
+    {
+      "id": "shijiaopao",
+      "name": "士角炮",
+      "category": "炮类",
+      "level": "进阶",
+      "idea": "红炮放到士角，伺机配合出车或转中炮，属于柔性开局，变化多。",
+      "moves": [
+        {"side": "red", "cn": "炮二平四", "from": [7, 7], "to": [7, 5]},
+        {"side": "black", "cn": "炮2平5", "from": [2, 7], "to": [2, 4]},
+        {"side": "red", "cn": "马二进三", "from": [9, 7], "to": [7, 6]},
+        {"side": "black", "cn": "马8进7", "from": [0, 1], "to": [2, 2]}
+      ]
+    }
+  ]
+}

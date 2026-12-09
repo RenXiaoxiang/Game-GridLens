@@ -1,0 +1,12 @@
+{
+  "window": "五子棋",
+  "backend": "auto",
+  "quad": null,
+  "board_size": 15,
+  "out_size": [1024, 1024],
+  "patch_ratio": 0.72,
+  "expand": 0.06,
+  "min_gap": 6.0,
+  "black_delta": 28.0,
+  "white_delta": 14.0
+}

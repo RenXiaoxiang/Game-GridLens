@@ -1,0 +1,938 @@
+{
+  "hands": {
+    "高牌": [
+      5,
+      1
+    ],
+    "对子": [
+      10,
+      2
+    ],
+    "两对": [
+      20,
+      2
+    ],
+    "三条": [
+      30,
+      3
+    ],
+    "顺子": [
+      30,
+      4
+    ],
+    "同花": [
+      35,
+      4
+    ],
+    "葫芦": [
+      40,
+      4
+    ],
+    "四条": [
+      60,
+      7
+    ],
+    "同花顺": [
+      100,
+      8
+    ],
+    "皇家同花顺": [
+      100,
+      8
+    ]
+  },
+  "bosses": [
+    {
+      "id": "the_club",
+      "name": "The Club",
+      "cn": "梅花削弱",
+      "effect": "所有梅花牌被削弱",
+      "kind": "debuff_suit",
+      "param": "C",
+      "counter": "避开梅花。手里的梅花等于白板，不要为了凑同花去用它"
+    },
+    {
+      "id": "the_goad",
+      "name": "The Goad",
+      "cn": "黑桃削弱",
+      "effect": "所有黑桃牌被削弱",
+      "kind": "debuff_suit",
+      "param": "S",
+      "counter": "避开黑桃，同花改走其他三种花色"
+    },
+    {
+      "id": "the_head",
+      "name": "The Head",
+      "cn": "红桃削弱",
+      "effect": "所有红桃牌被削弱",
+      "kind": "debuff_suit",
+      "param": "H",
+      "counter": "避开红桃，红桃牌不计分也不触发"
+    },
+    {
+      "id": "the_window",
+      "name": "The Window",
+      "cn": "方块削弱",
+      "effect": "所有方块牌被削弱",
+      "kind": "debuff_suit",
+      "param": "D",
+      "counter": "避开方块，同花改走其他花色"
+    },
+    {
+      "id": "the_plant",
+      "name": "The Plant",
+      "cn": "人头牌削弱",
+      "effect": "所有 J/Q/K 人头牌被削弱",
+      "kind": "debuff_face",
+      "param": "JQK",
+      "counter": "别打人头牌。靠点数取胜改走 2-10，顺子/同花都还可以做"
+    },
+    {
+      "id": "the_pillar",
+      "name": "The Pillar",
+      "cn": "旧牌削弱",
+      "effect": "本 Ante 之前打出过的牌被削弱",
+      "kind": "debuff_played",
+      "param": "",
+      "counter": "换一批没出过的牌打。之前用过的牌这次全废"
+    },
+    {
+      "id": "the_verdant_leaf",
+      "name": "The Verdant Leaf",
+      "cn": "绿叶",
+      "effect": "所有牌被削弱，直到卖掉一张小丑牌",
+      "kind": "debuff_all",
+      "param": "",
+      "counter": "先卖一张没用的丑牌，否则全部牌都不计分"
+    },
+    {
+      "id": "the_mark",
+      "name": "The Mark",
+      "cn": "标记",
+      "effect": "所有牌背面朝上",
+      "kind": "hide_all",
+      "param": "",
+      "counter": "看不到牌。靠牌组记忆或手动输入，别乱选"
+    },
+    {
+      "id": "the_house",
+      "name": "The House",
+      "cn": "房子",
+      "effect": "第一次出牌时手牌背面朝上",
+      "kind": "hide_first",
+      "param": "",
+      "counter": "第一手就是明牌赌博，尽量先用弃牌摸牌"
+    },
+    {
+      "id": "the_fish",
+      "name": "The Fish",
+      "cn": "鱼",
+      "effect": "每手之后抽到的牌背面朝上",
+      "kind": "hide_draw",
+      "param": "",
+      "counter": "抽到的牌看不见，靠手牌数量判断"
+    },
+    {
+      "id": "the_wheel",
+      "name": "The Wheel",
+      "cn": "轮",
+      "effect": "每 4 张牌有 1 张背面朝上",
+      "kind": "hide_partial",
+      "param": "0.25",
+      "counter": "四分之一看不到，出牌前多留一张备选"
+    },
+    {
+      "id": "the_needle",
+      "name": "The Needle",
+      "cn": "针",
+      "effect": "只有 1 次出牌机会",
+      "kind": "limit_hands",
+      "param": "1",
+      "counter": "一手定生死，必须打最强的牌型，不能试错"
+    },
+    {
+      "id": "the_psychic",
+      "name": "The Psychic",
+      "cn": "灵媒",
+      "effect": "必须出满 5 张牌",
+      "kind": "must_five",
+      "param": "",
+      "counter": "凑不出 5 张就硬凑，但削弱的牌别放进去"
+    },
+    {
+      "id": "the_water",
+      "name": "The Water",
+      "cn": "水",
+      "effect": "不能弃牌",
+      "kind": "no_discard",
+      "param": "",
+      "counter": "不能弃牌，只能用手上这 8 张，早点规划"
+    },
+    {
+      "id": "the_eye",
+      "name": "The Eye",
+      "cn": "眼",
+      "effect": "每种牌型本回合只能出一次",
+      "kind": "unique_hand",
+      "param": "",
+      "counter": "每种牌型只能打一次，留几个不同的牌型轮着用"
+    },
+    {
+      "id": "the_mouth",
+      "name": "The Mouth",
+      "cn": "嘴",
+      "effect": "只能重复出第一次用过的牌型",
+      "kind": "same_hand",
+      "param": "",
+      "counter": "第一手选定牌型后只能一直出同一种，开局要选对"
+    },
+    {
+      "id": "the_ox",
+      "name": "The Ox",
+      "cn": "公牛",
+      "effect": "打出最常用的牌型会把资金清零",
+      "kind": "money_zero",
+      "param": "",
+      "counter": "避开你最常用的牌型，宁可少拿分保住资金"
+    },
+    {
+      "id": "the_tooth",
+      "name": "The Tooth",
+      "cn": "牙",
+      "effect": "每打出 1 张牌扣 1 资金",
+      "kind": "money_per_card",
+      "param": "",
+      "counter": "少打牌。能一手结束就别拖，钱比分数更紧张"
+    },
+    {
+      "id": "the_manacle",
+      "name": "The Manacle",
+      "cn": "镣铐",
+      "effect": "手牌上限 -1",
+      "kind": "hand_limit",
+      "param": "-1",
+      "counter": "少一张手牌，凑 5 张牌型会更难"
+    },
+    {
+      "id": "the_flint",
+      "name": "The Flint",
+      "cn": "燧石",
+      "effect": "基础筹码和倍率减半",
+      "kind": "base_halved",
+      "param": "",
+      "counter": "基础分被砍半，只能靠小丑牌的倍数往上顶"
+    },
+    {
+      "id": "the_arm",
+      "name": "The Arm",
+      "cn": "手臂",
+      "effect": "出牌牌型等级 -1",
+      "kind": "hand_level_down",
+      "param": "",
+      "counter": "常用牌型被降级，换个不常用的牌型可能更划算"
+    },
+    {
+      "id": "the_serpent",
+      "name": "The Serpent",
+      "cn": "蛇",
+      "effect": "每手之后总是抽 3 张",
+      "kind": "draw_3",
+      "param": "",
+      "counter": "手牌会越积越多，注意别被削弱牌占满"
+    },
+    {
+      "id": "the_axe",
+      "name": "The Axe",
+      "cn": "斧",
+      "effect": "随机消除一张小丑牌",
+      "kind": "joker_destroy",
+      "param": "",
+      "counter": "核心小丑可能被消，别把全部身家压在一张上"
+    },
+    {
+      "id": "the_crimson_heart",
+      "name": "The Crimson Heart",
+      "cn": "赤心",
+      "effect": "每手随机禁用一张小丑牌",
+      "kind": "joker_disable",
+      "param": "",
+      "counter": "每手都缺一张小丑，分数波动大，多留几张功能牌"
+    },
+    {
+      "id": "the_cerulean_bell",
+      "name": "The Cerulean Bell",
+      "cn": "蓝钟",
+      "effect": "强制选中一张牌",
+      "kind": "force_select",
+      "param": "",
+      "counter": "被迫多带一张牌，尽量让它成为牌型的一部分"
+    },
+    {
+      "id": "the_wall",
+      "name": "The Wall",
+      "cn": "墙",
+      "effect": "分数要求翻倍以上",
+      "kind": "big_score",
+      "param": "2",
+      "counter": "分不够就是不够，提前攒好倍数"
+    },
+    {
+      "id": "the_violet_vessel",
+      "name": "The Violet Vessel",
+      "cn": "紫器",
+      "effect": "分数要求极高",
+      "kind": "big_score",
+      "param": "6",
+      "counter": "这是终盘级的要求，倍数不够会直接过不去"
+    }
+  ],
+  "jokers": [
+    {
+      "name": "Baron",
+      "cn": "男爵",
+      "effect": "手中每张 K 提供 ×1.5 倍率",
+      "tier": "S",
+      "note": "配合 Mime 和钢制 K 是经典乘区流",
+      "calc": {
+        "per_card_x": 1.5,
+        "rank": [
+          "K"
+        ],
+        "in_hand": true
+      }
+    },
+    {
+      "name": "Mime",
+      "cn": "默剧",
+      "effect": "重复触发手中牌的效果",
+      "tier": "S",
+      "note": "和 Baron 组成国王乘区",
+      "calc": {}
+    },
+    {
+      "name": "Blueprint",
+      "cn": "蓝图",
+      "effect": "复制右边小丑牌的效果",
+      "tier": "S",
+      "note": "放在强小丑左边",
+      "calc": {}
+    },
+    {
+      "name": "Brainstorm",
+      "cn": "头脑风暴",
+      "effect": "复制最左边小丑牌的效果",
+      "tier": "S",
+      "note": "放最左边，复制核心",
+      "calc": {}
+    },
+    {
+      "name": "Triboulet",
+      "cn": "小丑王",
+      "effect": "每张 K/Q 提供 ×2 倍率",
+      "tier": "S",
+      "note": "传说小丑，人头牌流核心",
+      "calc": {
+        "per_card_x": 2,
+        "rank": "face"
+      }
+    },
+    {
+      "name": "Perkeo",
+      "cn": "佩尔凯奥",
+      "effect": "每回合复制一张消耗牌",
+      "tier": "S",
+      "note": "可以囤积强力消耗牌",
+      "calc": {}
+    },
+    {
+      "name": "Hologram",
+      "cn": "全息",
+      "effect": "每买一张牌 ×0.25 倍率",
+      "tier": "A",
+      "note": "越买越强",
+      "calc": {}
+    },
+    {
+      "name": "Campfire",
+      "cn": "营火",
+      "effect": "每卖一张小丑 ×0.5 倍率",
+      "tier": "A",
+      "note": "配合小丑周转",
+      "calc": {}
+    },
+    {
+      "name": "Supernova",
+      "cn": "超新星",
+      "effect": "牌型出得越多倍率越高",
+      "tier": "A",
+      "note": "高牌流核心",
+      "calc": {}
+    },
+    {
+      "name": "The Duo",
+      "cn": "双子",
+      "effect": "含对子的牌型 ×2",
+      "tier": "A",
+      "note": "泛用"
+    },
+    {
+      "name": "The Trio",
+      "cn": "三胞胎",
+      "effect": "含三条的牌型 ×3",
+      "tier": "A",
+      "note": "泛用"
+    },
+    {
+      "name": "The Family",
+      "cn": "家族",
+      "effect": "含四条的牌型 ×4",
+      "tier": "A",
+      "note": "四条流"
+    },
+    {
+      "name": "Sock and Buskin",
+      "cn": "喜剧悲剧",
+      "effect": "打出的所有人头牌再次触发",
+      "tier": "A",
+      "note": "人头牌流"
+    },
+    {
+      "name": "Hanging Chad",
+      "cn": "吊死的查德",
+      "effect": "打出的第一张牌触发两次",
+      "tier": "B",
+      "note": "配合高点数单牌"
+    },
+    {
+      "name": "Golden Joker",
+      "cn": "金小丑",
+      "effect": "回合结束 +4 资金",
+      "tier": "B",
+      "note": "经济型，前期很有用",
+      "calc": {
+        "money": 4
+      }
+    },
+    {
+      "name": "Abstract Joker",
+      "cn": "抽象小丑",
+      "effect": "每张丑牌 +3 倍率",
+      "tier": "B",
+      "note": "丑牌越多越强",
+      "calc": {
+        "per_joker_mult": 3
+      }
+    },
+    {
+      "name": "Cavendish",
+      "cn": "卡文迪什",
+      "effect": "×3 倍率，但每回合可能消失",
+      "tier": "B",
+      "note": "高风险高回报"
+    },
+    {
+      "name": "Ramen",
+      "cn": "拉面",
+      "effect": "×2 倍率，每弃一张牌减少",
+      "tier": "B",
+      "note": "少弃牌保倍率"
+    },
+    {
+      "name": "Joker",
+      "cn": "小丑",
+      "effect": "+4 倍率",
+      "tier": "C",
+      "note": "最基础的加算",
+      "calc": {
+        "mult": 4
+      }
+    },
+    {
+      "name": "Greedy Joker",
+      "cn": "贪婪小丑",
+      "effect": "每张方块 +3 倍率",
+      "tier": "C",
+      "note": "方块流",
+      "calc": {
+        "per_card_mult": 3,
+        "suit": "D"
+      }
+    },
+    {
+      "name": "Lusty Joker",
+      "cn": "好色小丑",
+      "effect": "每张红桃 +3 倍率",
+      "tier": "C",
+      "note": "红桃流",
+      "calc": {
+        "per_card_mult": 3,
+        "suit": "H"
+      }
+    },
+    {
+      "name": "Wrathful Joker",
+      "cn": "暴怒小丑",
+      "effect": "每张黑桃 +3 倍率",
+      "tier": "C",
+      "note": "黑桃流",
+      "calc": {
+        "per_card_mult": 3,
+        "suit": "S"
+      }
+    },
+    {
+      "name": "Gluttonous Joker",
+      "cn": "暴食小丑",
+      "effect": "每张梅花 +3 倍率",
+      "tier": "C",
+      "note": "梅花流",
+      "calc": {
+        "per_card_mult": 3,
+        "suit": "C"
+      }
+    },
+    {
+      "name": "Jolly Joker",
+      "cn": "快活小丑",
+      "effect": "含对子的牌型 +8 倍率",
+      "tier": "B",
+      "note": "对子流",
+      "calc": {
+        "hand_mult": 8,
+        "hands": [
+          "对子",
+          "两对",
+          "三条",
+          "葫芦",
+          "四条"
+        ]
+      }
+    },
+    {
+      "name": "Zany Joker",
+      "cn": "古怪小丑",
+      "effect": "含三条的牌型 +12 倍率",
+      "tier": "B",
+      "note": "三条流",
+      "calc": {
+        "hand_mult": 12,
+        "hands": [
+          "三条",
+          "葫芦",
+          "四条"
+        ]
+      }
+    },
+    {
+      "name": "Mad Joker",
+      "cn": "疯狂小丑",
+      "effect": "含两对的牌型 +10 倍率",
+      "tier": "B",
+      "note": "两对流",
+      "calc": {
+        "hand_mult": 10,
+        "hands": [
+          "两对",
+          "葫芦"
+        ]
+      }
+    },
+    {
+      "name": "Crazy Joker",
+      "cn": "癫狂小丑",
+      "effect": "含顺子的牌型 +12 倍率",
+      "tier": "B",
+      "note": "顺子流",
+      "calc": {
+        "hand_mult": 12,
+        "hands": [
+          "顺子",
+          "同花顺",
+          "皇家同花顺"
+        ]
+      }
+    },
+    {
+      "name": "Droll Joker",
+      "cn": "滑稽小丑",
+      "effect": "含同花的牌型 +10 倍率",
+      "tier": "B",
+      "note": "同花流",
+      "calc": {
+        "hand_mult": 10,
+        "hands": [
+          "同花",
+          "同花顺",
+          "皇家同花顺"
+        ]
+      }
+    },
+    {
+      "name": "Sly Joker",
+      "cn": "狡猾小丑",
+      "effect": "含对子的牌型 +50 筹码",
+      "tier": "B",
+      "note": "对子流",
+      "calc": {
+        "hand_chips": 50,
+        "hands": [
+          "对子",
+          "两对",
+          "三条",
+          "葫芦",
+          "四条"
+        ]
+      }
+    },
+    {
+      "name": "Wily Joker",
+      "cn": "狡诈小丑",
+      "effect": "含三条的牌型 +100 筹码",
+      "tier": "B",
+      "note": "三条流",
+      "calc": {
+        "hand_chips": 100,
+        "hands": [
+          "三条",
+          "葫芦",
+          "四条"
+        ]
+      }
+    },
+    {
+      "name": "Half Joker",
+      "cn": "半张小丑",
+      "effect": "打出 ≤3 张牌时 +20 倍率",
+      "tier": "B",
+      "note": "少牌流",
+      "calc": {
+        "hand_mult": 20,
+        "max_cards": 3
+      }
+    },
+    {
+      "name": "Four Fingers",
+      "cn": "四指",
+      "effect": "同花和顺子只需 4 张牌",
+      "tier": "A",
+      "note": "极大提高成型率",
+      "calc": {}
+    },
+    {
+      "name": "Fibonacci",
+      "cn": "斐波那契",
+      "effect": "A/2/3/5/8 每张 +8 倍率",
+      "tier": "B",
+      "note": "特定点数流",
+      "calc": {
+        "per_card_mult": 8,
+        "rank": [
+          "A",
+          "2",
+          "3",
+          "5",
+          "8"
+        ]
+      }
+    },
+    {
+      "name": "Scary Face",
+      "cn": "可怕的脸",
+      "effect": "每张人头牌 +30 筹码",
+      "tier": "B",
+      "note": "人头流",
+      "calc": {
+        "per_card_chips": 30,
+        "rank": "face"
+      }
+    },
+    {
+      "name": "Even Steven",
+      "cn": "偶数史蒂文",
+      "effect": "每张偶数牌 +4 倍率",
+      "tier": "B",
+      "note": "偶数流",
+      "calc": {
+        "per_card_mult": 4,
+        "rank": "even"
+      }
+    },
+    {
+      "name": "Odd Todd",
+      "cn": "奇数托德",
+      "effect": "每张奇数牌 +31 筹码",
+      "tier": "B",
+      "note": "奇数流",
+      "calc": {
+        "per_card_chips": 31,
+        "rank": "odd"
+      }
+    },
+    {
+      "name": "Scholar",
+      "cn": "学者",
+      "effect": "每张 A +20 筹码 +4 倍率",
+      "tier": "B",
+      "note": "A 流",
+      "calc": {
+        "per_card_chips": 20,
+        "per_card_mult": 4,
+        "rank": [
+          "A"
+        ]
+      }
+    },
+    {
+      "name": "Business Card",
+      "cn": "名片",
+      "effect": "人头牌 1/2 概率给 $2",
+      "tier": "C",
+      "note": "经济"
+    },
+    {
+      "name": "Ride the Bus",
+      "cn": "搭公交",
+      "effect": "连续不出计分牌时 +1 倍率累积",
+      "tier": "A",
+      "note": "需要控牌",
+      "calc": {}
+    },
+    {
+      "name": "Blackboard",
+      "cn": "黑板",
+      "effect": "手里剩的牌全是黑桃/梅花时 ×3",
+      "tier": "A",
+      "note": "黑色花色流",
+      "calc": {}
+    },
+    {
+      "name": "Blue Joker",
+      "cn": "蓝小丑",
+      "effect": "牌堆每剩 1 张 +2 筹码",
+      "tier": "B",
+      "note": "越早越强",
+      "calc": {}
+    },
+    {
+      "name": "Constellation",
+      "cn": "星座",
+      "effect": "每用一张星球牌 ×0.1",
+      "tier": "A",
+      "note": "越用越强",
+      "calc": {}
+    },
+    {
+      "name": "Hiker",
+      "cn": "徒步者",
+      "effect": "打出的牌永久 +5 筹码",
+      "tier": "B",
+      "note": "慢热型",
+      "calc": {}
+    },
+    {
+      "name": "Card Sharp",
+      "cn": "老千",
+      "effect": "重复出同一牌型 ×3",
+      "tier": "A",
+      "note": "重复流",
+      "calc": {}
+    },
+    {
+      "name": "Vampire",
+      "cn": "吸血鬼",
+      "effect": "每出一张强化牌 ×0.1 并移除强化",
+      "tier": "A",
+      "note": "需要强化牌喂养",
+      "calc": {}
+    },
+    {
+      "name": "Bootstraps",
+      "cn": "自力更生",
+      "effect": "每 $5 换 +2 倍率",
+      "tier": "B",
+      "note": "经济流",
+      "calc": {}
+    },
+    {
+      "name": "Burglar",
+      "cn": "窃贼",
+      "effect": "每回合 +3 弃牌次数但少 1 手",
+      "tier": "B",
+      "note": "弃牌流"
+    },
+    {
+      "name": "Madness",
+      "cn": "疯狂",
+      "effect": "每回合 ×0.5 但消灭一张小丑",
+      "tier": "A",
+      "note": "高风险"
+    },
+    {
+      "name": "Square Joker",
+      "cn": "方块小丑",
+      "effect": "打出 4 张牌 +4 筹码",
+      "tier": "C",
+      "note": "四张流"
+    },
+    {
+      "name": "Egg",
+      "cn": "蛋",
+      "effect": "每回合结束 +$3，卖出时保留",
+      "tier": "B",
+      "note": "经济",
+      "calc": {
+        "money": 3
+      }
+    },
+    {
+      "name": "Golden Ticket",
+      "cn": "金票",
+      "effect": "打出的每张金色牌 +$4",
+      "tier": "B",
+      "note": "需要金卡"
+    },
+    {
+      "name": "Riff-raff",
+      "cn": "乌合之众",
+      "effect": "开局创建 2 张普通小丑",
+      "tier": "C",
+      "note": "补牌"
+    },
+    {
+      "name": "Ceremonial Dagger",
+      "cn": "仪式匕首",
+      "effect": "每打败一个 Boss 消灭一张小丑并 ×2",
+      "tier": "A",
+      "note": "成长流"
+    },
+    {
+      "name": "Barrel",
+      "cn": "木桶",
+      "effect": "每回合开始 +1 手牌上限",
+      "tier": "C",
+      "note": "手牌流"
+    },
+    {
+      "name": "Troubadour",
+      "cn": "吟游诗人",
+      "effect": "手牌上限 +2 但少 1 手",
+      "tier": "C",
+      "note": "手牌流"
+    },
+    {
+      "name": "Merry Andy",
+      "cn": "快乐安迪",
+      "effect": "弃牌次数 +3 但手牌上限 -1",
+      "tier": "B",
+      "note": "弃牌流"
+    }
+  ],
+  "strategy": [
+    {
+      "title": "分数 = 筹码 × 倍率",
+      "detail": "筹码主要来自牌面点数，倍率主要来自小丑和牌型等级。前期堆筹码，后期堆倍率（×Mult）"
+    },
+    {
+      "title": "乘区流：Baron + Mime",
+      "detail": "手里留 K（最好钢制强化），Baron 每张 K 给 ×1.5，Mime 再触发一次。K 越多，乘得越狠"
+    },
+    {
+      "title": "复制流：Blueprint / Brainstorm",
+      "detail": "蓝图复制右边、头脑风暴复制最左边。把要复制的强小丑放在正确位置，等于多带一张"
+    },
+    {
+      "title": "高牌流：Supernova + 单张高点数",
+      "detail": "只出一张高牌，Supernova 按牌型出过的次数加倍率，成型快、省牌"
+    },
+    {
+      "title": "同花/顺子流",
+      "detail": "靠同花、顺子的高基础分（35/30）+ 花色小丑，前期最稳"
+    },
+    {
+      "title": "经济优先",
+      "detail": "每回合留 $5 以上吃利息，钱滚钱。前期少花钱，后期用钱换强小丑"
+    },
+    {
+      "title": "Boss 是过滤器，不是拦路虎",
+      "detail": "被削弱的牌不计分也不触发。看到削弱花色/人头牌的 Boss，直接把那类牌排除，重新组型"
+    }
+  ],
+  "enhancements": [
+    {
+      "id": "bonus",
+      "name": "Bonus",
+      "cn": "奖励",
+      "effect": "额外 +30 筹码",
+      "color_hint": "蓝色",
+      "value_chips": 30,
+      "value_mult": 0
+    },
+    {
+      "id": "mult",
+      "name": "Mult",
+      "cn": "倍率",
+      "effect": "额外 +4 倍率",
+      "color_hint": "红色",
+      "value_chips": 0,
+      "value_mult": 4
+    },
+    {
+      "id": "wild",
+      "name": "Wild",
+      "cn": "万能",
+      "effect": "视为任意花色，容易凑同花",
+      "color_hint": "彩色",
+      "value_chips": 0,
+      "value_mult": 0
+    },
+    {
+      "id": "glass",
+      "name": "Glass",
+      "cn": "玻璃",
+      "effect": "×2 倍率，但打出后 1/4 概率碎裂",
+      "color_hint": "透明偏白",
+      "value_chips": 0,
+      "value_mult": 0,
+      "x_mult": 2.0
+    },
+    {
+      "id": "steel",
+      "name": "Steel",
+      "cn": "钢铁",
+      "effect": "留在手中时 ×1.5 倍率",
+      "color_hint": "银灰",
+      "value_chips": 0,
+      "value_mult": 0,
+      "x_mult": 1.5
+    },
+    {
+      "id": "stone",
+      "name": "Stone",
+      "cn": "石头",
+      "effect": "+50 筹码，但没有点数和花色",
+      "color_hint": "深灰",
+      "value_chips": 50,
+      "value_mult": 0,
+      "no_rank": true
+    },
+    {
+      "id": "gold",
+      "name": "Gold",
+      "cn": "黄金",
+      "effect": "回合结束留在手中 +$3",
+      "color_hint": "金黄",
+      "value_chips": 0,
+      "value_mult": 0,
+      "money": 3
+    },
+    {
+      "id": "lucky",
+      "name": "Lucky",
+      "cn": "幸运",
+      "effect": "1/5 概率 +20 倍率，1/15 概率 +$20",
+      "color_hint": "绿色",
+      "value_chips": 0,
+      "value_mult": 0
+    }
+  ]
+}

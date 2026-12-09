@@ -1,0 +1,18 @@
+{
+  "window": "炉石传说",
+  "backend": "auto",
+  "hand_slots": 10,
+  "board_slots": 7,
+  "template_min_score": 0.45,
+  "occupied_threshold": null,
+  "templates": "hearthstone",
+  "ocr": true,
+  "areas": {
+    "hand": { "x": 0.20, "y": 0.795, "w": 0.60, "h": 0.195 },
+    "board": { "x": 0.10, "y": 0.40, "w": 0.80, "h": 0.19 },
+    "enemy_hero": { "x": 0.42, "y": 0.075, "w": 0.16, "h": 0.14 },
+    "own_hero": { "x": 0.42, "y": 0.705, "w": 0.16, "h": 0.14 },
+    "mana": { "x": 0.40, "y": 0.885, "w": 0.20, "h": 0.05 },
+    "enemy_mana": { "x": 0.40, "y": 0.035, "w": 0.20, "h": 0.04 }
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "window": "Balatro",
+  "backend": "auto",
+  "hand_slots": 8,
+  "joker_slots": 5,
+  "template_min_score": 0.45,
+  "occupied_threshold": null,
+  "templates": "balatro",
+  "ocr": false,
+  "areas": {
+    "hand": { "x": 0.20, "y": 0.775, "w": 0.60, "h": 0.185 },
+    "jokers": { "x": 0.285, "y": 0.44, "w": 0.43, "h": 0.13 },
+    "played": { "x": 0.285, "y": 0.29, "w": 0.43, "h": 0.12 }
+  }
+}

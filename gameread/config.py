@@ -1,0 +1,68 @@
+"""配置加载。
+
+配置就是一个 JSON 文件，结构完全自由，由各游戏适配器自己解释。
+这里只负责：查找文件、深合并默认值、解析相对路径。
+"""
+
+from __future__ import annotations
+
+import copy
+import json
+from pathlib import Path
+from typing import Any
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+CONFIG_DIR = PROJECT_ROOT / "configs"
+TEMPLATE_DIR = PROJECT_ROOT / "templates"
+
+
+def _deep_merge(base: dict, override: dict) -> dict:
+    out = copy.deepcopy(base)
+    for key, value in override.items():
+        if isinstance(value, dict) and isinstance(out.get(key), dict):
+            out[key] = _deep_merge(out[key], value)
+        else:
+            out[key] = copy.deepcopy(value)
+    return out
+
+
+def load_config(path: str | Path | None, defaults: dict | None = None) -> dict:
+    """加载配置。
+
+    ``path`` 可以是绝对路径、相对当前目录的路径，或者 configs/ 下的文件名
+    （可省略 .json 后缀）。传 None 则只返回 defaults 的深拷贝。
+    """
+    cfg: dict[str, Any] = copy.deepcopy(defaults or {})
+    if path is None:
+        return cfg
+
+    p = Path(path)
+    if not p.exists() and not p.is_absolute():
+        candidate = CONFIG_DIR / p
+        if not candidate.suffix:
+            candidate = candidate.with_suffix(".json")
+        if candidate.exists():
+            p = candidate
+    if not p.exists():
+        raise FileNotFoundError(f"配置文件不存在: {path}")
+
+    with open(p, "r", encoding="utf-8") as fh:
+        user = json.load(fh)
+    return _deep_merge(cfg, user)
+
+
+def resolve_path(path: str | Path, base: Path = PROJECT_ROOT) -> Path:
+    p = Path(path)
+    return p if p.is_absolute() else (base / p)
+
+
+def save_config(path: str | Path, cfg: dict) -> Path:
+    p = Path(path)
+    if not p.is_absolute():
+        p = CONFIG_DIR / p
+    if not p.suffix:
+        p = p.with_suffix(".json")
+    p.parent.mkdir(parents=True, exist_ok=True)
+    with open(p, "w", encoding="utf-8") as fh:
+        json.dump(cfg, fh, ensure_ascii=False, indent=2)
+    return p

@@ -1,0 +1,12 @@
+{
+  "window": "中国象棋",
+  "backend": "auto",
+  "quad": null,
+  "out_size": [720, 800],
+  "patch_ratio": 0.78,
+  "occupied_threshold": null,
+  "templates": "xiangqi",
+  "turn": "w",
+  "board_rows": 10,
+  "board_cols": 9
+}

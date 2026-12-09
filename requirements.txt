@@ -1,0 +1,11 @@
+# 必需
+numpy>=1.26
+opencv-python>=4.8
+mss>=9.0
+pillow>=10.0
+
+# 可选：Windows 高速采集（240fps+），装了会自动优先使用
+# dxcam>=0.0.5
+
+# 可选：炉石血量/费用 OCR，另外还要单独安装 Tesseract-OCR 并加入 PATH
+# pytesseract>=0.3

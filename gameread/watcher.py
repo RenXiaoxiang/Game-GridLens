@@ -1,0 +1,139 @@
+"""变化检测：轻量轮询，只在画面"变了又稳定下来"时触发一次识别。
+
+为什么不用固定频率做完整识别：一次完整流程（截图 + 定位 + 识别）要 100~200ms，
+每秒跑几次既费 CPU 又没必要——棋盘在两次落子之间根本不变。
+
+所以拆成两级：
+
+    快路径（4ms）：只截屏幕中心一小块，差分判断有没有动
+    慢路径（200ms）：确认稳定后才做完整识别
+
+「稳定」指变化之后连续 N 次没有新变化，用来等动画播完，避免抓到半张牌。
+"""
+
+from __future__ import annotations
+
+import time
+
+import cv2
+import numpy as np
+
+from .capture import Grabber
+
+
+class ChangeWatcher:
+    def __init__(
+        self,
+        monitor_rect: tuple[int, int, int, int],
+        probe_ratio: float = 0.32,
+        threshold: float = 3.0,
+        stable_frames: int = 3,
+        cooldown: float = 0.5,
+        backend: str = "mss",
+    ):
+        width, height = monitor_rect[2], monitor_rect[3]
+        pw = max(32, int(width * probe_ratio))
+        ph = max(32, int(height * probe_ratio))
+        left = monitor_rect[0] + (width - pw) // 2
+        top = monitor_rect[1] + (height - ph) // 2
+
+        self.probe_rect = (left, top, pw, ph)
+        self.grabber = Grabber(backend=backend, region=self.probe_rect)
+        self.threshold = float(threshold)
+        self.stable_frames = max(1, int(stable_frames))
+        self.cooldown = float(cooldown)
+
+        self._prev: np.ndarray | None = None
+        self._quiet = 0
+        self._dirty = False
+        self._last_fire = 0.0
+        self.polls = 0
+        self.fires = 0
+
+    # ------------------------------------------------------------------ 采集
+    def _probe(self) -> np.ndarray | None:
+        try:
+            frame = self.grabber.grab()
+        except Exception:
+            return None
+        if frame is None or frame.size == 0:
+            return None
+        gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY).astype(np.float32)
+        # 再缩到 64x48，差分更便宜也更能忽略单像素噪声
+        return cv2.resize(gray, (64, 48))
+
+    # ------------------------------------------------------------------ 轮询
+    def poll(self) -> bool:
+        """返回 True 表示「画面刚变化并稳定下来」，该做一次完整识别了。"""
+        gray = self._probe()
+        if gray is None:
+            return False
+        self.polls += 1
+
+        if self._prev is None:
+            self._prev = gray
+            return False
+
+        diff = float(np.abs(gray - self._prev).mean())
+        self._prev = gray
+
+        if diff > self.threshold:
+            self._dirty = True
+            self._quiet = 0
+        else:
+            self._quiet += 1
+
+        if self._dirty and self._quiet >= self.stable_frames:
+            now = time.time()
+            if now - self._last_fire >= self.cooldown:
+                self._dirty = False
+                self._quiet = 0
+                self._last_fire = now
+                self.fires += 1
+                return True
+        return False
+
+    def close(self) -> None:
+        self.grabber.close()
+
+    def __enter__(self) -> "ChangeWatcher":
+        return self
+
+    def __exit__(self, *exc) -> None:
+        self.close()
+
+
+def grab_stable(
+    grabber: Grabber,
+    gap_ms: int = 20,
+    max_wait_ms: int = 400,
+    threshold: float = 1.0,
+) -> tuple[np.ndarray | None, int]:
+    """抓三张图，返回「完全不动」的那一张。
+
+    节奏和人工确认一样：
+
+        T=0ms   变动后立刻截第 1 张（可能还在动画里）
+        T=20ms  截第 2 张
+        之后每 20ms 续截，直到相邻两张几乎一样，停手
+
+    返回值 ``(稳定帧, 实际截了几张)``。前两张只是过程，真正拿去识别的是最后一张。
+    """
+    prev = grabber.grab()
+    shots = 1
+    deadline = time.time() + max_wait_ms / 1000.0
+
+    while time.time() < deadline:
+        time.sleep(gap_ms / 1000.0)
+        current = grabber.grab()
+        shots += 1
+        if current is None or current.size == 0:
+            continue
+        if prev is not None and prev.shape == current.shape:
+            a = cv2.cvtColor(prev, cv2.COLOR_BGR2GRAY).astype(np.float32)
+            b = cv2.cvtColor(current, cv2.COLOR_BGR2GRAY).astype(np.float32)
+            if float(np.abs(a - b).mean()) <= threshold:
+                return current, shots
+        prev = current
+
+    return prev, shots

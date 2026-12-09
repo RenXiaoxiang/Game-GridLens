@@ -1,0 +1,17 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# 测试产物（抓来的网图、临时裁剪、截图、生成样例）
+tests/real/*
+!tests/real/README.md
+!tests/real/expected.json
+tests/samples/
+tests/_tmp_tpl/
+tests/jokers_cut/
+tests/snapshot_*.png
+tests/gui_shot.png
+tests/demo_*.mp4
+tests/demo_saved.png

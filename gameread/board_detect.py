@@ -1,0 +1,401 @@
+"""自动定位棋盘在画面里的位置。
+
+不预设游戏，只按「棋盘类型」找：任何由横竖等距线组成的矩形网格都适用
+（五子棋 15×15、围棋 19×19、象棋 9×10…）。
+
+流程：
+    1. 霍夫直线：长直线分成横/竖两组，相近坐标合并去重；
+    2. **等距拟合**：开局时棋子会整排盖住线（象棋最外圈、兵卒那一行），检不到
+       很正常。既然棋盘线等距，就把检到的线拟合到整数序号，再按行/列数算出
+       最外圈的位置；
+    3. 候选逐个「拉正 → 数线」，行列数对不上就拒绝；
+    4. 霍夫全都失败时退回轮廓法（最大的四边形轮廓）。
+
+宁可返回 None 让上层去手动标定，也不返回一个错的框——错框会让后面的棋子
+识别全错，比没有更糟。
+"""
+
+from __future__ import annotations
+
+import cv2
+import numpy as np
+
+from . import vision
+
+
+def order_quad(points) -> np.ndarray:
+    """把四个点排成 左上、右上、右下、左下。"""
+    pts = np.asarray(points, dtype=np.float32).reshape(4, 2)
+    sums = pts.sum(axis=1)
+    diffs = pts[:, 0] - pts[:, 1]
+    tl = pts[int(np.argmin(sums))]
+    br = pts[int(np.argmax(sums))]
+    tr = pts[int(np.argmax(diffs))]
+    bl = pts[int(np.argmin(diffs))]
+    return np.array([tl, tr, br, bl], dtype=np.float32)
+
+
+def _merge_close(values: list[float]) -> list[float]:
+    """合并挨得很近的坐标。
+
+    一条粗线在 Canny 里会变成两条边（差 2~3 px），必须合掉，否则会被当成
+    两根相邻的线。阈值按"最小正间距"放大，而不是按中位数——中位数会被这些
+    成对的小差值带偏。
+    """
+    values = sorted(values)
+    if len(values) < 2:
+        return values
+    diffs = np.diff(np.asarray(values, dtype=np.float64))
+    positive = diffs[diffs > 0.5]
+    base = float(np.min(positive)) if len(positive) else 2.0
+    gap = max(2.5, base * 2.5)
+
+    merged = [values[0]]
+    for value in values[1:]:
+        if value - merged[-1] > gap:
+            merged.append(value)
+        else:
+            merged[-1] = (merged[-1] + value) / 2.0
+    return merged
+
+
+def _extract_lines(img: np.ndarray) -> tuple[list[float], list[float]]:
+    gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+    gray = cv2.GaussianBlur(gray, (3, 3), 0)
+    edges = cv2.Canny(gray, 30, 100)
+    min_len = int(min(img.shape[:2]) * 0.15)
+    lines = cv2.HoughLinesP(
+        edges, 1, np.pi / 180, threshold=35, minLineLength=min_len, maxLineGap=12
+    )
+    if lines is None:
+        return [], []
+
+    segments = np.asarray(lines, dtype=np.float32).reshape(-1, 4)
+    horizontals: list[float] = []
+    verticals: list[float] = []
+    for x1, y1, x2, y2 in segments:
+        dx, dy = abs(float(x2) - float(x1)), abs(float(y2) - float(y1))
+        if dy <= dx * 0.2 and dx >= min_len:
+            horizontals.append((float(y1) + float(y2)) / 2.0)
+        elif dx <= dy * 0.2 and dy >= min_len:
+            verticals.append((float(x1) + float(x2)) / 2.0)
+    return _merge_close(horizontals), _merge_close(verticals)
+
+
+def _fit_bounds(values: list[float], expected: int, shift: int = 0) -> tuple[float, float] | None:
+    """把检到的线拟合到 0..expected-1 的序号上，返回最外两条线的位置。
+
+    直接用中位间距不行：棋子会盖掉某几根线，导致间距序列里混进 2 倍、3 倍的
+    空档，中位数就偏了。这里枚举一个间距系数，要求"每条线映射到不同序号"，
+    再按残差挑最整齐的那个。``shift`` 用来在拟合中心不确定时挪一格再试。
+    """
+    if len(values) < 2:
+        return None
+    arr = np.asarray(sorted(values), dtype=np.float64)
+    diffs = np.diff(arr)
+    base = float(np.median(diffs))
+    if base <= 1.0:
+        return None
+
+    min_points = max(3, expected // 2)
+    best: tuple[float, float, np.ndarray, float] | None = None
+    for ratio in np.arange(0.85, 1.40, 0.02):
+        gap = base * ratio
+        if gap <= 1.0:
+            continue
+        index = np.round((arr - arr[0]) / gap)
+        if len(set(index.tolist())) < min_points:
+            continue
+
+        start0 = float(np.mean(arr - index * gap))
+        residual = np.abs(arr - (start0 + index * gap))
+        keep = residual <= max(2.0, gap * 0.15)  # 丢掉被棋子带偏的杂线
+        if int(keep.sum()) < min_points:
+            continue
+
+        idx = index[keep]
+        pts = arr[keep]
+        start = float(np.mean(pts - idx * gap))
+        resid = np.abs(pts - (start + idx * gap))
+        score = float(np.median(resid))
+        if best is None or score < best[0]:
+            best = (score, gap, idx, start)
+
+    if best is None:
+        return None
+    _score, gap, index, start0 = best
+    offset = round((expected - 1) / 2.0 - float(index.mean())) + shift
+    start = start0 - offset * gap
+    end = start + (expected - 1) * gap
+    return start, end
+
+
+def _profile_peaks(gray: np.ndarray, axis: int, expected: int) -> list[int]:
+    """返回横线（axis=0）或竖线（axis=1）的峰值位置。"""
+    if axis == 0:
+        grad = np.abs(np.diff(gray, axis=0))
+        profile = grad.mean(axis=1)
+    else:
+        grad = np.abs(np.diff(gray, axis=1))
+        profile = grad.mean(axis=0)
+
+    n = len(profile)
+    if n < 8:
+        return []
+    k = max(3, n // 120)
+    profile = np.convolve(profile, np.ones(k, np.float32) / k, mode="same")
+    top = float(profile.max())
+    if top <= 1e-6:
+        return []
+
+    # 跳过两端：外扩后 quad 可能超出原图，warp 会留黑边，黑边会产生假峰
+    edge = int(n * 0.03)
+    threshold = top * 0.2
+    min_distance = max(2, int(n / max(1, expected) / 1.6))
+    peaks: list[int] = []
+    for i in range(max(1, edge), min(n - 1, n - edge)):
+        if (
+            profile[i] > threshold
+            and profile[i] >= profile[i - 1]
+            and profile[i] > profile[i + 1]
+            and (not peaks or i - peaks[-1] >= min_distance)
+        ):
+            peaks.append(i)
+    return peaks
+
+
+def _peaks_exact(peaks: list[int], expected: int, size: int) -> bool:
+    """最严判据：峰数几乎精确等于棋盘线数。"""
+    if abs(len(peaks) - expected) > 1:
+        return False
+    if len(peaks) < 2:
+        return True
+    return (peaks[-1] - peaks[0]) / float(size) >= 0.65
+
+
+def _peaks_plausible(peaks: list[int], expected: int, size: int) -> bool:
+    """宽松判据：数量大致对、峰横跨画面，且最外圈线落在棋盘边上。
+
+    ``_validate`` 会先把四边形外扩 6% 再拉正，所以最外圈线应该稳定落在
+    6% 和 94% 附近。位置偏了说明这个四边形不是真正的棋盘外框。
+    """
+    low = max(3, int(expected * 0.55))
+    high = int(expected * 1.5) + 1
+    if len(peaks) < low or len(peaks) > high:
+        return False
+    if len(peaks) < 2:
+        return True
+    first = peaks[0] / float(size)
+    last = peaks[-1] / float(size)
+    if abs(first - 0.06) > 0.05 or abs(last - 0.94) > 0.05:
+        return False
+    return (peaks[-1] - peaks[0]) / float(size) >= 0.65
+
+
+def _peaks_gridlike(peaks: list[int], expected: int, size: int) -> bool:
+    """中等判据：间距必须是基本间距的整数倍，总格数也要对得上。
+
+    漏检一根线，间距会变成两倍——这个比例关系比"数目精确相等"稳得多。
+    """
+    if not _peaks_plausible(peaks, expected, size):
+        return False
+    gaps = np.diff(np.asarray(peaks, dtype=np.float64))
+    base = float(np.median(gaps))
+    if base <= 0:
+        return False
+    ratios = gaps / base
+    rounds = np.round(ratios)
+    close = np.abs(ratios - rounds) <= 0.3
+    if int(close.sum()) < len(ratios) - 1:  # 最多容忍一个离群间距
+        return False
+    return abs(float(rounds.sum()) - (expected - 1)) <= 2
+
+
+def _peaks_quality(peaks: list[int]) -> float:
+    """峰的"等距程度"，越小越整齐。用来在多个候选里挑最像棋盘的。"""
+    if len(peaks) < 3:
+        return 1.0
+    gaps = np.diff(np.asarray(peaks, dtype=np.float64))
+    base = float(np.median(gaps))
+    if base <= 0:
+        return 1.0
+    ratios = gaps / base
+    rounds = np.round(ratios)
+    residual = np.abs(gaps - rounds * base) / base
+    return float(residual.mean())
+
+
+def _validate(
+    img: np.ndarray, quad, rows: int, cols: int, mode: str = "grid"
+) -> tuple[bool, float, int, int]:
+    """返回 (是否通过, 等距质量分, 横线数, 竖线数)。质量分越小越好。
+
+    ``mode``: ``exact`` 峰数几乎精确，``grid`` 间距整数倍，``loose`` 只看数量。
+    """
+    size = 480
+    warped, _matrix, _margin = vision.warp_quad_expanded(img, quad, size, size, expand=0.06)
+    gray = cv2.cvtColor(warped, cv2.COLOR_BGR2GRAY).astype(np.float32)
+    h_peaks = _profile_peaks(gray, 0, rows)
+    v_peaks = _profile_peaks(gray, 1, cols)
+    judge = {"exact": _peaks_exact, "loose": _peaks_plausible}.get(mode, _peaks_gridlike)
+    ok = judge(h_peaks, rows, size) and judge(v_peaks, cols, size)
+    quality = _peaks_quality(h_peaks) + _peaks_quality(v_peaks)
+    return ok, quality, len(h_peaks), len(v_peaks)
+
+
+def validate_quad(
+    img: np.ndarray, quad, rows: int, cols: int, tol: int = 2
+) -> tuple[bool, int, int]:
+    ok, _diff, h_lines, v_lines = _validate(img, quad, rows, cols)
+    return ok, h_lines, v_lines
+
+
+def _contour_quads(img: np.ndarray, min_area_ratio: float, limit: int) -> list[np.ndarray]:
+    # 先补一圈边：Canny 的边缘如果碰到画面边界，findContours 会沿边界把轮廓
+    # "补"成一条贴着图像角的假边，出来的四边形会从 (0,0) 开始
+    pad = 8
+    padded = cv2.copyMakeBorder(img, pad, pad, pad, pad, cv2.BORDER_REPLICATE)
+    gray = cv2.cvtColor(padded, cv2.COLOR_BGR2GRAY)
+    gray = cv2.GaussianBlur(gray, (3, 3), 0)
+    edges = cv2.Canny(gray, 40, 120)
+    edges = cv2.dilate(edges, np.ones((3, 3), np.uint8), iterations=1)
+    contours, _ = cv2.findContours(edges, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
+
+    h, w = padded.shape[:2]
+    total = float(h * w)
+    found: list[tuple[float, np.ndarray]] = []
+    for contour in contours:
+        area = cv2.contourArea(contour)
+        if area < total * min_area_ratio or area > total * 0.98:
+            continue
+        peri = cv2.arcLength(contour, True)
+        approx = cv2.approxPolyDP(contour, 0.01 * peri, True)
+        if len(approx) == 4 and cv2.isContourConvex(approx):
+            quad = order_quad(approx) - float(pad)
+            found.append((area, quad))
+            continue
+        # 实体棋盘（拍照/斜视角）的外沿经常不是干净的四点，用最小外接矩形兜底
+        if area > total * max(min_area_ratio * 4, 0.08):
+            rect = cv2.minAreaRect(contour)
+            box = cv2.boxPoints(rect)
+            quad = order_quad(box) - float(pad)
+            found.append((area, quad))
+    found.sort(key=lambda item: -item[0])
+    return [quad for _area, quad in found[:limit]]
+
+
+def _polygon_area(quad) -> float:
+    pts = np.asarray(quad, dtype=np.float64).reshape(4, 2)
+    x, y = pts[:, 0], pts[:, 1]
+    return 0.5 * abs(float(np.dot(x, np.roll(y, -1)) - np.dot(y, np.roll(x, -1))))
+
+
+def _detect_once(
+    img: np.ndarray,
+    rows: int,
+    cols: int,
+    min_area_ratio: float,
+    max_candidates: int,
+) -> list[list[float]] | None:
+    sh, sw = img.shape[:2]
+    horizontals, verticals = _extract_lines(img)
+
+    # ---- 霍夫候选：按拟合中心直接试，不行再上下/左右挪一格
+    hough_quads: list[np.ndarray] = []
+    for shift_h, shift_v in ((0, 0), (0, -1), (0, 1), (-1, 0), (1, 0), (-1, -1), (1, 1)):
+        hb = _fit_bounds(horizontals, rows, shift_h)
+        vb = _fit_bounds(verticals, cols, shift_v)
+        if hb is None or vb is None:
+            continue
+        if hb[1] - hb[0] < 20 or vb[1] - vb[0] < 20:
+            continue
+        hough_quads.append(
+            np.array(
+                [[vb[0], hb[0]], [vb[1], hb[0]], [vb[1], hb[1]], [vb[0], hb[1]]],
+                dtype=np.float32,
+            )
+        )
+
+    contour_quads = _contour_quads(img, min_area_ratio, max_candidates)
+
+    def pick(quads: list[np.ndarray], mode: str) -> np.ndarray | None:
+        best: tuple[tuple[float, float], np.ndarray] | None = None
+        tol = 2.0  # 只容忍 2px 的越界，外推多出来的一律当错误候选
+        for quad in quads:
+            quad = np.asarray(quad, np.float32)
+            if (
+                float(quad[:, 0].min()) < -tol
+                or float(quad[:, 0].max()) > sw - 1 + tol
+                or float(quad[:, 1].min()) < -tol
+                or float(quad[:, 1].max()) > sh - 1 + tol
+            ):
+                continue
+            quad = np.clip(quad, [0, 0], [sw - 1, sh - 1])
+            if float(np.ptp(quad[:, 0])) < 20 or float(np.ptp(quad[:, 1])) < 20:
+                continue
+            ok, quality, _h, _v = _validate(img, quad, rows, cols, mode=mode)
+            if not ok:
+                continue
+            area = _polygon_area(quad)
+            key = (round(quality, 4), -area)  # 线越等距越好，其次面积越大越好
+            if best is None or key < best[0]:
+                best = (key, quad)
+        return best[1] if best is not None else None
+
+    # 先用最严的判据（峰数精确），全部不行再放宽到"间距整数倍"
+    quad = None
+    for mode in ("exact", "grid"):
+        quad = pick(hough_quads, mode)
+        if quad is None:
+            quad = pick(contour_quads, mode)
+        if quad is not None:
+            break
+    if quad is None:
+        return None
+
+    clipped = np.clip(quad, [0, 0], [sw - 1, sh - 1])
+    return [[float(x) / sw, float(y) / sh] for x, y in clipped]
+
+
+def detect_board_quad(
+    frame: np.ndarray,
+    rows: int,
+    cols: int,
+    min_area_ratio: float = 0.04,
+    max_candidates: int = 6,
+    zooms: tuple[float, ...] = (1.0, 1.8),
+) -> list[list[float]] | None:
+    """在画面里找棋盘，返回归一化四角；找不到返回 None。
+
+    棋盘在画面里可能很小（比如窗口化游戏只占一角），线细到 Canny 都抓不稳，
+    所以按 1x、1.8x 两档尺度各试一次——放大后线变粗，霍夫更容易检出。
+    归一化坐标和尺度无关，放大不影响返回值。
+    """
+    h, w = frame.shape[:2]
+    base_scale = min(1.0, 1200.0 / max(h, w))
+    base = (
+        cv2.resize(frame, (int(w * base_scale), int(h * base_scale)), interpolation=cv2.INTER_AREA)
+        if base_scale < 1.0
+        else frame
+    )
+
+    for zoom in zooms:
+        if zoom == 1.0:
+            work = base
+        else:
+            if max(base.shape[:2]) * zoom > 2800:
+                continue
+            work = cv2.resize(
+                base, None, fx=zoom, fy=zoom, interpolation=cv2.INTER_CUBIC
+            )
+        quad = _detect_once(work, rows, cols, min_area_ratio, max_candidates)
+        if quad is not None:
+            return quad
+    return None
+
+
+def quad_to_pixels(quad, width: int, height: int) -> np.ndarray:
+    q = np.asarray(quad, dtype=np.float32).reshape(4, 2)
+    if float(q.max()) <= 1.0 + 1e-6:
+        q = q * np.array([width, height], dtype=np.float32)
+    return q

@@ -1,0 +1,165 @@
+"""棋谱库：加载本地整理的开局数据，按当前局面匹配。
+
+象棋的开局数据是可执行的——每个局面都能从初始局面一步步走出来，所以可以
+建立「局面 → 开局名 + 第几手 + 下一手常走」的索引。识别出的局面直接查表即可。
+
+五子棋的 26 种开局只整理了名称和分类（RIF 官方图谱没给坐标，不编造），
+另外附了一份战术术语表，用于解说。
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+DATA_DIR = Path(__file__).parent / "data"
+START_FEN = "rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR w - - 0 1"
+
+
+def parse_fen(fen: str) -> list[list[str]]:
+    board: list[list[str]] = []
+    for row in fen.split()[0].split("/"):
+        line: list[str] = []
+        for ch in row:
+            if ch.isdigit():
+                line.extend(["."] * int(ch))
+            else:
+                line.append(ch)
+        board.append(line)
+    return board
+
+
+def _board_key(board: list[list[str]]) -> str:
+    return "".join("".join(row) for row in board)
+
+
+def _load_json(name: str) -> dict:
+    path = DATA_DIR / name
+    if not path.exists():
+        return {}
+    with open(path, "r", encoding="utf-8") as fh:
+        return json.load(fh)
+
+
+class XiangqiBook:
+    """象棋开局库。"""
+
+    def __init__(self) -> None:
+        data = _load_json("xiangqi_openings.json")
+        self.coord_note: str = data.get("coord_note", "")
+        self.openings: list[dict[str, Any]] = data.get("openings", [])
+        self._index: dict[str, dict] = {}
+        self._build()
+
+    def _build(self) -> None:
+        start = parse_fen(START_FEN)
+        for opening in self.openings:
+            board = [row[:] for row in start]
+            for step, move in enumerate(opening["moves"]):
+                r0, c0 = move["from"]
+                r1, c1 = move["to"]
+                board[r1][c1] = board[r0][c0]
+                board[r0][c0] = "."
+                key = _board_key(board)
+                next_move = (
+                    opening["moves"][step + 1]["cn"]
+                    if step + 1 < len(opening["moves"])
+                    else None
+                )
+                candidate = {
+                    "id": opening["id"],
+                    "name": opening["name"],
+                    "category": opening.get("category", ""),
+                    "level": opening.get("level", ""),
+                    "idea": opening.get("idea", ""),
+                    "step": step + 1,
+                    "total": len(opening["moves"]),
+                    "last_move": move["cn"],
+                    "next_move": next_move,
+                }
+                # 开局共享前缀很常见（比如「顺炮」和「列炮」第一手都是中炮），
+                # 所以一个局面可能对应多个开局，全部留下
+                self._index.setdefault(key, []).append(candidate)
+
+    def identify(self, board: list[list[str]]) -> dict | None:
+        if not board or len(board) != 10 or any(len(row) != 9 for row in board):
+            return None
+        candidates = self._index.get(_board_key(board))
+        if not candidates:
+            return None
+        deepest = max(c["step"] for c in candidates)
+        best = [c for c in candidates if c["step"] == deepest]
+        result = dict(best[0])
+        if len(best) > 1:
+            result["alternatives"] = [c["name"] for c in best[1:]]
+        return result
+
+    def candidates_for(self, board: list[list[str]]) -> list[dict]:
+        """这个局面可能属于哪些开局（按步数从深到浅）。"""
+        if not board:
+            return []
+        items = self._index.get(_board_key(board), [])
+        return sorted(items, key=lambda c: -c["step"])
+
+    def categories(self) -> dict[str, list[str]]:
+        out: dict[str, list[str]] = {}
+        for opening in self.openings:
+            out.setdefault(opening.get("category", "其它"), []).append(opening["name"])
+        return out
+
+    def describe(self, board: list[list[str]]) -> str:
+        info = self.identify(board)
+        if not info:
+            return ""
+        text = f"开局：{info['name']}（第 {info['step']} 手，{info['last_move']}）"
+        if info.get("alternatives"):
+            text += f" 或 {'/'.join(info['alternatives'])}"
+        if info.get("next_move"):
+            text += f"，常见的下一手是 {info['next_move']}"
+        if info.get("idea"):
+            text += f"。{info['idea']}"
+        return text
+
+
+class GomokuBook:
+    """五子棋开局与战术术语。"""
+
+    def __init__(self) -> None:
+        data = _load_json("gomoku_openings.json")
+        self.rule_note: str = data.get("rule_note", "")
+        self.openings: list[dict[str, Any]] = data.get("openings", [])
+        self.tactics: list[dict[str, str]] = data.get("tactics", [])
+
+    def by_type(self, kind: str) -> list[dict]:
+        return [o for o in self.openings if o.get("type") == kind]
+
+    def find(self, name: str) -> dict | None:
+        for opening in self.openings:
+            if name in (opening.get("name"), opening.get("en")):
+                return opening
+        return None
+
+    def tactic(self, term: str) -> str:
+        for item in self.tactics:
+            if item["term"] == term:
+                return item["desc"]
+        return ""
+
+
+_xiangqi: XiangqiBook | None = None
+_gomoku: GomokuBook | None = None
+
+
+def xiangqi_book() -> XiangqiBook:
+    global _xiangqi
+    if _xiangqi is None:
+        _xiangqi = XiangqiBook()
+    return _xiangqi
+
+
+def gomoku_book() -> GomokuBook:
+    global _gomoku
+    if _gomoku is None:
+        _gomoku = GomokuBook()
+    return _gomoku

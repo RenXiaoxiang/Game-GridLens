@@ -1,0 +1,9 @@
+{
+  "window": "围棋",
+  "backend": "auto",
+  "quad": null,
+  "board_size": 19,
+  "out_size": [1024, 1024],
+  "patch_ratio": 0.78,
+  "templates": "go"
+}
