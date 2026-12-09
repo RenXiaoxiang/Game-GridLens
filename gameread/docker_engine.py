@@ -33,6 +33,7 @@ def docker_command() -> str | None:
 
 
 def docker_available() -> bool:
+    """Docker 是否已安装且正在运行。"""
     path = docker_command()
     if not path:
         return False
@@ -90,6 +91,7 @@ def install(log=None) -> tuple[bool, str]:
     logs: list[str] = []
 
     def emit(text: str) -> None:
+        """把一行日志记下来，同时转发给界面回调。"""
         logs.append(text)
         if log is not None:
             try:

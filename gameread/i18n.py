@@ -38,6 +38,7 @@ def set_language(code: str) -> str:
 
 
 def get_language() -> str:
+    """当前生效的语言代码（如 ``zh``）。"""
     return _current
 
 

@@ -34,6 +34,7 @@ TARGET_DIR = MODELS_DIR / "shared"
 
 
 def target_path() -> Path:
+    """权重文件应存放的完整路径。"""
     return TARGET_DIR / WEIGHT_NAME
 
 

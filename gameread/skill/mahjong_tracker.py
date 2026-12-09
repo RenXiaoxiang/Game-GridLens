@@ -100,12 +100,14 @@ class MahjongTracker:
 
     # ------------------------------------------------------------------ 查询
     def all_discards(self) -> list[str]:
+        """四家牌河合在一起的全部弃牌。"""
         out: list[str] = []
         for p in PLAYERS:
             out.extend(self.rivers[p])
         return out
 
     def summary(self) -> dict:
+        """给界面用的场况摘要（手牌数、各家牌河/副露张数）。"""
         return {
             "hand": len(self.hand),
             "discards": {p: len(self.rivers[p]) for p in PLAYERS},
@@ -114,4 +116,5 @@ class MahjongTracker:
         }
 
     def recent(self, n: int = 6) -> list[str]:
+        """最近几条事件的文字描述。"""
         return [e["text"] for e in self.events[-n:]]

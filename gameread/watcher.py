@@ -94,6 +94,7 @@ class ChangeWatcher:
         return False
 
     def close(self) -> None:
+        """关闭采集器，释放屏幕句柄。"""
         self.grabber.close()
 
     def __enter__(self) -> "ChangeWatcher":

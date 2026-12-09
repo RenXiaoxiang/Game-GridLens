@@ -120,6 +120,7 @@ def detect_yaku(
     han = 0
 
     def add(yaku_id: str) -> None:
+        """记下一个成立的役，并按门清/副露累加番数。"""
         nonlocal han
         info = YAKU[yaku_id]
         value = info[2] if closed else info[3]

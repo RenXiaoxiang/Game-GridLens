@@ -152,6 +152,7 @@ class MortalClient:
         }
 
     def close(self) -> None:
+        """结束 Mortal 进程。"""
         try:
             if self._proc.poll() is None:
                 if self._proc.stdin:

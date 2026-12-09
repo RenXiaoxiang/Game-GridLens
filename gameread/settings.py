@@ -144,6 +144,7 @@ def load_engines() -> dict:
 
 
 def save_engines(config: dict) -> Path:
+    """保存引擎路径配置到 ``configs/engines.json``。"""
     payload = {k: config.get(k, ENGINE_DEFAULTS[k]) for k in ENGINE_DEFAULTS}
     ENGINE_PATH.parent.mkdir(parents=True, exist_ok=True)
     ENGINE_PATH.write_text(
@@ -217,6 +218,7 @@ def discover_models() -> dict:
     candidates = [p for p in MODELS_DIR.rglob("katago.exe") if p.is_file()]
 
     def rank(path: Path) -> tuple[int, int]:
+        """按后端类型排序：cuda 最快，eigen 最慢。"""
         text = str(path).lower()
         if "cuda" in text:
             priority = 0
