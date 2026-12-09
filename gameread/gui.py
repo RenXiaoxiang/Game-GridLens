@@ -26,35 +26,54 @@ from .calib import pick_quad
 from .capture import Grabber, enable_dpi_awareness
 from .config import load_config, save_config
 from .gui_analysis import build_analysis
+from .i18n import LANGUAGES, get_language, set_language, t
 from .screens import Monitor, list_monitors
 from .watcher import grab_stable
 
 # 网格棋盘类 + 区域类
 GAME_ORDER = ["gomoku", "go", "xiangqi", "chess", "mahjong_soul", "balatro"]
-GAME_LABELS = {
-    "gomoku": "五子棋",
-    "go": "围棋",
-    "xiangqi": "中国象棋",
-    "chess": "国际象棋",
-    "mahjong_soul": "雀魂麻将",
-    "balatro": "小丑牌",
-}
-LABEL_TO_GAME = {v: k for k, v in GAME_LABELS.items()}
+
+
+def game_label(game: str) -> str:
+    """游戏显示名，跟随当前语言（不用静态字典，切语言后要能变）。"""
+    return t(f"game.{game}")
+
+
+def game_from_label(label: str) -> str | None:
+    """把下拉框里显示的名字反查回适配器名。"""
+    for key in GAME_ORDER:
+        if game_label(key) == label:
+            return key
+    return None
+
+
 # (行, 列) —— 只放网格型棋盘
 BOARD_SHAPES = {"gomoku": (15, 15), "go": (19, 19), "xiangqi": (10, 9), "chess": (8, 8)}
 # 检测棋盘线时要数的线数（比格数多 1）
 DETECT_SHAPES = {"gomoku": (15, 15), "go": (19, 19), "xiangqi": (10, 9), "chess": (9, 9)}
 # 我方执子选项
-SIDE_OPTIONS = {
-    "gomoku": ["黑棋", "白棋"],
-    "go": ["黑棋", "白棋"],
-    "xiangqi": ["红方", "黑方"],
-    "chess": ["白方", "黑方"],
-    "mahjong_soul": ["自家"],
-    "balatro": ["单人"],
+SIDE_KEYS = {
+    "gomoku": ["side.black", "side.white"],
+    "go": ["side.black", "side.white"],
+    "xiangqi": ["side.red", "side.black_side"],
+    "chess": ["side.white_side", "side.black_side"],
+    "mahjong_soul": ["side.self"],
+    "balatro": ["side.solo"],
+}
+# 这个选项表示「看到的是对手视角」，棋盘要翻转
+FLIP_KEY = {
+    "gomoku": "side.white",
+    "go": "side.white",
+    "xiangqi": "side.black_side",
+    "chess": "side.black_side",
 }
 # 选这一方时把棋盘转 180°，让己方在下方
 FLIP_SIDE = {"gomoku": "白棋", "go": "白棋", "xiangqi": "黑方", "chess": "黑方"}
+
+
+def side_label(game: str, key: str) -> str:
+    """把 side.* key 翻成当前语言；未知 key 原样返回。"""
+    return t(key) if key.startswith("side.") else key
 
 _PREVIEW_MAX_W = 700
 _PREVIEW_MAX_H = 620
@@ -101,7 +120,7 @@ class GameReaderApp:
     # ------------------------------------------------------------------ 界面
     def _build_ui(self) -> None:
         root = self.root
-        root.title("Game-GridLens · 观局")
+        root.title(t("app.title"))
         root.geometry("1180x760")
         root.minsize(960, 620)
         root.configure(background="#14151a")
@@ -118,7 +137,8 @@ class GameReaderApp:
         bar = ttk.Frame(root, padding=(10, 8))
         bar.pack(fill="x")
 
-        ttk.Label(bar, text="屏幕").pack(side="left", padx=(0, 4))
+        self.lbl_screen = ttk.Label(bar, text=t("label.screen"))
+        self.lbl_screen.pack(side="left", padx=(0, 4))
         self.monitor_var = tk.StringVar()
         self.monitor_box = ttk.Combobox(
             bar, textvariable=self.monitor_var, state="readonly", width=30
@@ -126,47 +146,51 @@ class GameReaderApp:
         self.monitor_box.pack(side="left", padx=(0, 12))
         self.monitor_box.bind("<<ComboboxSelected>>", lambda _e: self._on_monitor_change())
 
-        ttk.Label(bar, text="棋种").pack(side="left", padx=(0, 4))
-        self.game_var = tk.StringVar(value=GAME_LABELS["gomoku"])
+        self.lbl_game = ttk.Label(bar, text=t("label.game"))
+        self.lbl_game.pack(side="left", padx=(0, 4))
+        self.game_var = tk.StringVar(value=game_label("gomoku"))
         self.game_box = ttk.Combobox(
             bar,
             textvariable=self.game_var,
             state="readonly",
             width=10,
-            values=[GAME_LABELS[g] for g in GAME_ORDER],
+            values=[game_label(g) for g in GAME_ORDER],
         )
         self.game_box.pack(side="left", padx=(0, 12))
         self.game_box.bind("<<ComboboxSelected>>", lambda _e: self._on_game_change())
 
-        ttk.Label(bar, text="我方").pack(side="left", padx=(0, 4))
+        self.lbl_side = ttk.Label(bar, text=t("label.side"))
+        self.lbl_side.pack(side="left", padx=(0, 4))
         self.side_var = tk.StringVar()
         self.side_box = ttk.Combobox(
             bar, textvariable=self.side_var, state="readonly", width=8
         )
         self.side_box.pack(side="left", padx=(0, 10))
 
-        ttk.Label(bar, text="Boss").pack(side="left", padx=(0, 4))
+        self.lbl_boss = ttk.Label(bar, text=t("label.boss"))
+        self.lbl_boss.pack(side="left", padx=(0, 4))
         self.boss_var = tk.StringVar(value="无")
         self.boss_box = ttk.Combobox(
             bar, textvariable=self.boss_var, state="disabled", width=14
         )
         self.boss_box.pack(side="left", padx=(0, 12))
 
-        self.btn_recognize = ttk.Button(bar, text="识别", command=self._on_recognize)
+        self.btn_recognize = ttk.Button(bar, text=t("btn.recognize"), command=self._on_recognize)
         self.btn_recognize.pack(side="left", padx=3)
-        self.btn_calib = ttk.Button(bar, text="手动标定", command=self._calibrate)
+        self.btn_calib = ttk.Button(bar, text=t("btn.calibrate"), command=self._calibrate)
         self.btn_calib.pack(side="left", padx=3)
-        self.btn_save = ttk.Button(bar, text="保存截图", command=self._save_snapshot)
+        self.btn_save = ttk.Button(bar, text=t("btn.save"), command=self._save_snapshot)
         self.btn_save.pack(side="left", padx=3)
         self.btn_baseline = ttk.Button(
-            bar, text="记录开局", command=self._record_baseline, state="disabled"
+            bar, text=t("btn.baseline"), command=self._record_baseline, state="disabled"
         )
         self.btn_baseline.pack(side="left", padx=3)
 
         self.auto_var = tk.BooleanVar(value=False)
-        ttk.Checkbutton(
-            bar, text="自动跟随", variable=self.auto_var, command=self._toggle_auto
-        ).pack(side="left", padx=(10, 3))
+        self.chk_auto = ttk.Checkbutton(
+            bar, text=t("btn.auto"), variable=self.auto_var, command=self._toggle_auto
+        )
+        self.chk_auto.pack(side="left", padx=(10, 3))
 
         body = ttk.Frame(root, padding=(10, 0, 10, 0))
         body.pack(fill="both", expand=True)
@@ -180,7 +204,7 @@ class GameReaderApp:
         left.grid(row=0, column=0, sticky="nsew", padx=(0, 6), pady=(0, 4))
         self.preview = tk.Label(
             left,
-            text="选好屏幕和游戏，点「识别」\n棋盘会自动定位；卡牌类走区域识别",
+            text=t("hint.start"),
             anchor="center",
             background="#0e0f13",
             foreground="#8a8f99",
@@ -191,7 +215,8 @@ class GameReaderApp:
         # ---- 右上：当前局面
         right = ttk.Frame(body)
         right.grid(row=0, column=1, sticky="nsew", padx=(6, 0), pady=(0, 4))
-        ttk.Label(right, text="当前局面", padding=(4, 2)).pack(anchor="w")
+        self.lbl_position = ttk.Label(right, text=t("panel.position"), padding=(4, 2))
+        self.lbl_position.pack(anchor="w")
         self.state_text = tk.Text(
             right,
             wrap="none",
@@ -211,7 +236,8 @@ class GameReaderApp:
         # ---- 下方：分析建议
         bottom = ttk.Frame(body)
         bottom.grid(row=1, column=0, columnspan=2, sticky="nsew", pady=(4, 8))
-        ttk.Label(bottom, text="分析建议", padding=(4, 2)).pack(anchor="w")
+        self.lbl_analysis = ttk.Label(bottom, text=t("panel.analysis"), padding=(4, 2))
+        self.lbl_analysis.pack(anchor="w")
         self.analysis_text = tk.Text(
             bottom,
             wrap="word",
@@ -231,8 +257,58 @@ class GameReaderApp:
         self.analysis_text.tag_configure("star", foreground="#ffd75e")
         self.analysis_text.tag_configure("metric", foreground="#8fd3ff")
 
-        self.status = ttk.Label(root, text="就绪", anchor="w", padding=(12, 5))
-        self.status.pack(fill="x")
+        statusbar = ttk.Frame(root)
+        statusbar.pack(fill="x")
+
+        self.status = ttk.Label(statusbar, text=t("status.ready"), anchor="w", padding=(12, 5))
+        self.status.pack(side="left")
+
+        # 右下角：语言选择
+        self.lang_var = tk.StringVar(value=LANGUAGES[get_language()])
+        self.lang_box = ttk.Combobox(
+            statusbar,
+            textvariable=self.lang_var,
+            state="readonly",
+            width=10,
+            values=[LANGUAGES[code] for code in LANGUAGES],
+        )
+        self.lang_box.pack(side="right", padx=(0, 12), pady=3)
+        self.lang_box.bind("<<ComboboxSelected>>", lambda _e: self._on_language_change())
+        self.lbl_lang = ttk.Label(statusbar, text=t("label.language"), padding=(0, 5))
+        self.lbl_lang.pack(side="right", padx=(0, 6))
+
+    # ------------------------------------------------------------------ 多语言
+    def _on_language_change(self) -> None:
+        """切换语言：换全局语言包，再把界面上所有静态文本刷一遍。"""
+        display = self.lang_var.get()
+        code = next((c for c, name in LANGUAGES.items() if name == display), None)
+        if code is None:
+            return
+        set_language(code)
+        self._retranslate()
+        self._append(f"Language → {LANGUAGES[code]}")
+
+    def _retranslate(self) -> None:
+        self.root.title(t("app.title"))
+        self.lbl_screen.configure(text=t("label.screen"))
+        self.lbl_game.configure(text=t("label.game"))
+        self.lbl_side.configure(text=t("label.side"))
+        self.lbl_boss.configure(text=t("label.boss"))
+        self.lbl_lang.configure(text=t("label.language"))
+        self.lbl_position.configure(text=t("panel.position"))
+        self.lbl_analysis.configure(text=t("panel.analysis"))
+        self.btn_recognize.configure(text=t("btn.recognize"))
+        self.btn_calib.configure(text=t("btn.calibrate"))
+        self.btn_save.configure(text=t("btn.save"))
+        self.btn_baseline.configure(text=t("btn.baseline"))
+        self.chk_auto.configure(text=t("btn.auto"))
+        self.status.configure(text=t("status.ready"))
+        if self._last_frame is None:
+            self.preview.configure(text=t("hint.start"))
+        # 游戏下拉是翻译过的名字，重建一次；双方选项跟着当前游戏走
+        self.game_box.configure(values=[game_label(g) for g in GAME_ORDER])
+        self.game_var.set(game_label(self.current_game()))
+        self._on_game_change()
 
     # ------------------------------------------------------------------ 屏幕
     def _refresh_monitors(self) -> None:
@@ -262,11 +338,11 @@ class GameReaderApp:
 
     # ------------------------------------------------------------------ 棋种
     def current_game(self) -> str:
-        return LABEL_TO_GAME.get(self.game_var.get(), "gomoku")
+        return game_from_label(self.game_var.get()) or "gomoku"
 
     def _on_game_change(self) -> None:
         game = self.current_game()
-        options = SIDE_OPTIONS[game]
+        options = [side_label(game, key) for key in SIDE_KEYS[game]]
         self.side_box.configure(values=options)
         self.side_var.set(options[0])
 
@@ -286,7 +362,7 @@ class GameReaderApp:
             self.config = load_config(game)
         except Exception:
             self.config = {}
-        self._append(f"已切到 {GAME_LABELS[game]}（{self._mode_text(game)}）")
+        self._append(t("log.switched", game=game_label(game), mode=self._mode_text(game)))
 
         # 换游戏时重置麻将追踪，避免把上一局的牌河带过来
         if game == "mahjong_soul":
@@ -303,13 +379,26 @@ class GameReaderApp:
         return "区域识别，需先标定 areas"
 
     def is_flipped(self) -> bool:
-        return FLIP_SIDE.get(self.current_game()) == self.side_var.get()
+        """当前选的「我方」是不是对手视角（需要翻转棋盘）。"""
+        game = self.current_game()
+        flip_key = FLIP_KEY.get(game)
+        if flip_key is None:
+            return False
+        return self.side_var.get() == side_label(game, flip_key)
+
+    def side_key(self) -> str:
+        """当前选中的「我方」对应的 side.* key，供分析层判断黑白。"""
+        game = self.current_game()
+        for key in SIDE_KEYS[game]:
+            if side_label(game, key) == self.side_var.get():
+                return key
+        return SIDE_KEYS[game][0]
 
     # ------------------------------------------------------------------ 识别
     def _toggle_auto(self) -> None:
         if not self.auto_var.get():
             self._stop_auto()
-            self._append("自动跟随已关闭")
+            self._append(t("log.auto_off"))
             return
 
         monitor = self.current_monitor()
@@ -325,7 +414,7 @@ class GameReaderApp:
             messagebox.showerror("自动跟随", f"初始化失败：{exc}")
             return
 
-        self._append("自动跟随已开启：画面有变化并稳定后会自动识别")
+        self._append(t("log.auto_on"))
         self.root.after(150, self._auto_tick)
 
     def _auto_tick(self) -> None:
@@ -356,7 +445,7 @@ class GameReaderApp:
             return
         self._busy = True
         self.btn_recognize.configure(state="disabled")
-        self.status.configure(text="识别中……")
+        self.status.configure(text=t("status.running"))
         self.root.update_idletasks()
         try:
             self._recognize(monitor)
@@ -390,7 +479,7 @@ class GameReaderApp:
                 quad = self.config.get("quad")
                 source = "手动标定"
             if quad is None:
-                self.status.configure(text="没找到棋盘")
+                self.status.configure(text=t("status.no_board"))
                 self._append(
                     "\n✗ 没能自动找到棋盘，也没有手动标定。\n"
                     "  办法：点「手动标定」，在那张截图上点四个角。"
@@ -398,7 +487,7 @@ class GameReaderApp:
                 return
         else:
             if not self.config.get("areas"):
-                self.status.configure(text="缺少区域配置")
+                self.status.configure(text=t("status.no_areas"))
                 self._append(
                     "\n✗ 这个游戏需要区域配置（configs/<游戏>.json 里的 areas）。\n"
                     "  办法：点「手动标定」逐个框选。"
@@ -413,7 +502,7 @@ class GameReaderApp:
         total_ms = (time.time() - t0) * 1000.0
 
         result = build_analysis(
-            game, state, self.side_var.get(), self.boss_var.get(), self._balatro_baseline
+            game, state, self.side_key(), self.boss_var.get(), self._balatro_baseline
         )
         hint = result["hint"]
         opening_text = result["opening_text"]
@@ -459,7 +548,7 @@ class GameReaderApp:
         box.configure(state="normal")
         box.delete("1.0", "end")
 
-        box.insert("end", f"{GAME_LABELS[game]} · {side}\n", "good")
+        box.insert("end", f"{game_label(game)} · {side}\n", "good")
         box.insert(
             "end",
             f"{source}  {detect_ms:.0f}ms · 总计 {total_ms:.0f}ms\n\n",
@@ -657,11 +746,11 @@ class GameReaderApp:
         with Grabber(backend="auto", region=monitor.rect) as grabber:
             frame = grabber.grab()
 
-        self.status.configure(text="手动标定：在弹出的窗口里点四个角（Esc 取消）")
+        self.status.configure(text=t("status.calibrating"))
         self.root.update_idletasks()
         quad = pick_quad(frame)
         if quad is None:
-            self.status.configure(text="已取消标定")
+            self.status.configure(text=t("status.cancelled"))
             return
         self.config["quad"] = quad
         path = save_config(self.current_game(), self.config)

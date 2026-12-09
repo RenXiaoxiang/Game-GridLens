@@ -7,6 +7,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from .i18n import t
+
 
 def build_analysis(
     game: str,
@@ -45,7 +47,7 @@ def _gomoku(state, side: str):
     from .skill import eval as ev
     from .skill.gomoku import top_moves
 
-    colors = {"黑棋": "B", "白棋": "W"}
+    colors = {"side.black": "B", "side.white": "W"}
     my_color = colors.get(side, "B")
 
     metrics: list[str] = []
@@ -63,7 +65,7 @@ def _gomoku(state, side: str):
         )
 
     rate = ev.gomoku_win_rate(state.board, my_color)
-    metrics.append(f"胜率估算：你 {rate['mine']:.0%} / 对手 {rate['theirs']:.0%}")
+    metrics.append(t("an.winrate", a=f"你 {rate['mine']:.0%}", b=f"对手 {rate['theirs']:.0%}"))
     steps = ev.gomoku_steps_to_win(state.board, my_color)
     if steps.get("steps"):
         metrics.append(f"最快 {steps['steps']} 手赢：{steps['reason']}")
@@ -139,7 +141,7 @@ def _mahjong(state) -> list[str]:
     metrics = [f"手牌 {info['tiles']} 张，{label}（{info['type']}）"]
     if info["ukeire"]:
         tiles = " ".join(f"{u['tile']}×{u['left']}" for u in info["ukeire"][:6])
-        metrics.append(f"有效牌（场上剩余）：{tiles}")
+        metrics.append(t("an.remaining", tiles=tiles))
     metrics.append(f"目标牌型：{'、'.join(info['yaku'])}")
 
     counted = {who: len(tiles) for who, tiles in rivers.items() if tiles}
@@ -195,14 +197,14 @@ def _balatro(state, boss_name: str | None, baseline: dict | None):
         )
 
     if info["current_hand"]:
-        metrics.append(f"当前牌型：{info['current_hand']}")
+        metrics.append(t("an.current_hand", hand=info["current_hand"]))
     if info["debuffed"]:
         metrics.append(f"被削弱（不计分）：{' '.join(info['debuffed'])}")
     metrics.extend(info["tips"])
     metrics.extend(f"⚠ {w}" for w in info["warnings"])
 
     ph = bj.phase(joker_count)
-    metrics.append(f"阶段：{ph['name']} —— {ph['desc']}")
+    metrics.append(t("an.phase", name=ph["name"], desc=ph["desc"]))
     metrics.extend(f"　{tip}" for tip in ph["advice"][:2])
     metrics.extend(bj.reminders(hand_count, joker_count, info["debuffed"]))
 
