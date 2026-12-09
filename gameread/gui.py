@@ -465,6 +465,48 @@ class GameReaderApp:
 
             threading.Thread(target=worker, daemon=True).start()
 
+        def do_download_model() -> None:
+            """一键下载 KataGo 权重，带百分比进度。"""
+            import threading
+
+            from . import downloader
+
+            existing = downloader.existing_weight()
+            if existing is not None:
+                status_var.set(t("settings.model_ready", name=existing.name))
+                return
+
+            def worker() -> None:
+                def on_progress(done: int, total: int) -> None:
+                    if total > 0:
+                        percent = int(done * 100 / total)
+                        self.root.after(
+                            0,
+                            lambda: status_var.set(
+                                t("settings.model_downloading", percent=percent)
+                            ),
+                        )
+
+                ok, message = downloader.download(
+                    progress=on_progress,
+                    log=lambda line: self.root.after(0, lambda: status_var.set(line[:90])),
+                )
+                if ok:
+                    path = downloader.existing_weight()
+                    size = int(path.stat().st_size / 1024 / 1024) if path else 0
+                    self.root.after(
+                        0, lambda: status_var.set(t("settings.model_done", size=size))
+                    )
+                else:
+                    self.root.after(
+                        0, lambda: status_var.set(t("settings.model_fail", err=message[:60]))
+                    )
+
+            threading.Thread(target=worker, daemon=True).start()
+
+        ttk.Button(
+            buttons, text=t("settings.download_model"), command=do_download_model
+        ).pack(side="left", padx=4)
         ttk.Button(
             buttons, text=t("settings.docker_install"), command=do_docker_install
         ).pack(side="left", padx=4)

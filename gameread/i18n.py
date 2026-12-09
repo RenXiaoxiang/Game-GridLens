@@ -636,6 +636,35 @@ STRINGS: dict[str, dict[str, str]] = {
         "ru": "Ошибка установки: {err}", "fr": "Échec : {err}",
         "de": "Fehlgeschlagen: {err}", "it": "Installazione fallita: {err}",
     },
+    "settings.download_model": {
+        "zh": "下载模型", "en": "Download model", "ja": "モデルをダウンロード",
+        "ru": "Скачать модель", "fr": "Télécharger le modèle",
+        "de": "Modell herunterladen", "it": "Scarica modello",
+    },
+    "settings.model_ready": {
+        "zh": "模型已存在：{name}", "en": "Model present: {name}",
+        "ja": "モデルあり：{name}", "ru": "Модель есть: {name}",
+        "fr": "Modèle présent : {name}", "de": "Modell vorhanden: {name}",
+        "it": "Modello presente: {name}",
+    },
+    "settings.model_downloading": {
+        "zh": "正在下载模型：{percent}%", "en": "Downloading model: {percent}%",
+        "ja": "モデルをダウンロード中：{percent}%", "ru": "Загрузка модели: {percent}%",
+        "fr": "Téléchargement : {percent}%", "de": "Modell wird geladen: {percent}%",
+        "it": "Download modello: {percent}%",
+    },
+    "settings.model_done": {
+        "zh": "模型下载完成（{size} MB）", "en": "Model ready ({size} MB)",
+        "ja": "モデルの準備完了（{size} MB）", "ru": "Модель готова ({size} МБ)",
+        "fr": "Modèle prêt ({size} Mo)", "de": "Modell bereit ({size} MB)",
+        "it": "Modello pronto ({size} MB)",
+    },
+    "settings.model_fail": {
+        "zh": "模型下载失败：{err}", "en": "Download failed: {err}",
+        "ja": "ダウンロード失敗：{err}", "ru": "Ошибка загрузки: {err}",
+        "fr": "Échec du téléchargement : {err}", "de": "Download fehlgeschlagen: {err}",
+        "it": "Download fallito: {err}",
+    },
     "settings.mortal": {
         "zh": "Mortal 命令", "en": "Mortal command", "ja": "Mortal コマンド",
         "ru": "Команда Mortal", "fr": "Commande Mortal", "de": "Mortal-Befehl",
