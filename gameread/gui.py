@@ -576,14 +576,14 @@ class GameReaderApp:
             hand = extra.get("hand") or []
             melds = extra.get("melds") or []
             dora = extra.get("dora") or []
-            box.insert("end", f"手牌 {len(hand)} 张\n")
+            box.insert("end", t("ui.hand_count", n=len(hand)) + "\n")
             box.insert("end", " ".join(hand) + "\n", "dim")
             if melds:
                 box.insert("end", f"副露：{' '.join(melds)}\n")
             if dora:
                 box.insert("end", f"宝牌指示：{' '.join(dora)}\n")
             if "?" in hand:
-                box.insert("end", "\n⚠ 有手牌没匹配上模板\n", "warn")
+                box.insert("end", "\n" + t("ui.no_hand_template") + "\n", "warn")
             box.insert("end", "\n")
         elif game == "balatro":
             hand = extra.get("hand") or []
@@ -597,7 +597,7 @@ class GameReaderApp:
             for item in extra.get("hand_enhancements") or []:
                 enh_queues[item["card"]].append(item["enhance"])
 
-            box.insert("end", f"手牌 {len(hand)} 张\n")
+            box.insert("end", t("ui.hand_count", n=len(hand)) + "\n")
             for card in hand:
                 queue = enh_queues.get(card)
                 kind = queue.pop(0) if queue else None
@@ -606,7 +606,7 @@ class GameReaderApp:
                 else:
                     box.insert("end", f" {card}", "dim")
             box.insert("end", "\n")
-            box.insert("end", f"\n小丑牌 {len(jokers)} 张\n")
+            box.insert("end", "\n" + t("ui.joker_count", n=len(jokers)) + "\n")
             from .skill.balatro import joker_effects
 
             for info in joker_effects(jokers):
@@ -616,10 +616,10 @@ class GameReaderApp:
                     box.insert("end", f"（{info['cn']}）")
                 box.insert("end", f"：{info['effect']}\n", "dim")
             if "unknown" in hand:
-                box.insert("end", "\n⚠ 有手牌没匹配上模板\n", "warn")
+                box.insert("end", "\n" + t("ui.no_hand_template") + "\n", "warn")
             if "unknown" in jokers:
                 box.insert(
-                    "end", "\n⚠ 有小丑牌没认出来，模板放 templates/balatro/jokers/\n", "warn"
+                    "end", t("ui.no_joker_template") + "\n", "warn"
                 )
             known = [c for c in hand if c != "unknown"]
             if len(known) >= 2:
@@ -647,7 +647,7 @@ class GameReaderApp:
         plans = (analysis or {}).get("plans", []) if isinstance(analysis, dict) else []
 
         if not state.ok:
-            box.insert("end", "识别不完整，先修正上面的问题再看建议。\n", "detail")
+            box.insert("end", t("ui.incomplete") + "\n", "detail")
         else:
             for line in metrics:
                 box.insert("end", f"· {line}\n", "metric")
@@ -659,7 +659,7 @@ class GameReaderApp:
                 box.insert("end", f"{item['title']}{star}\n", "title")
                 box.insert("end", f"    {item.get('detail', '')}\n\n", "detail")
             if not metrics and not plans:
-                box.insert("end", "当前没有可用的建议。\n", "detail")
+                box.insert("end", t("an.no_suggestion") + "\n", "detail")
                 if state.game == "go":
                     box.insert("end", "围棋胜率靠估算，接 KataGo 会更准（--engine）。\n", "detail")
                 elif state.game in ("xiangqi", "chess"):

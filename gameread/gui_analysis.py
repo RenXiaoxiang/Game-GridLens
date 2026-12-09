@@ -38,7 +38,7 @@ def build_analysis(
         elif game == "balatro":
             metrics, plans = _balatro(state, boss_name, baseline)
     except Exception as exc:  # 分析失败不该影响识别结果展示
-        metrics.append(f"分析失败：{exc}")
+        metrics.append(t("an.failed", err=exc))
 
     return {"metrics": metrics, "plans": plans, "opening_text": opening_text, "hint": hint}
 
@@ -68,9 +68,9 @@ def _gomoku(state, side: str):
     metrics.append(t("an.winrate", a=f"你 {rate['mine']:.0%}", b=f"对手 {rate['theirs']:.0%}"))
     steps = ev.gomoku_steps_to_win(state.board, my_color)
     if steps.get("steps"):
-        metrics.append(f"最快 {steps['steps']} 手赢：{steps['reason']}")
+        metrics.append(t("an.fastest_win", n=steps["steps"], reason=steps["reason"]))
     else:
-        metrics.append(f"杀棋：{steps['reason']}")
+        metrics.append(t("an.kill", reason=steps["reason"]))
 
     return metrics, plans, (moves[0] if moves else None)
 
@@ -80,8 +80,9 @@ def _go(state) -> list[str]:
 
     terr = ev.go_territory(state.board)
     return [
-        f"目数：黑 {terr['black_score']} / 白 {terr['white_score']}（贴目 {terr['komi']}）",
-        f"胜率估算：黑 {terr['black']:.0%} / 白 {terr['white']:.0%}",
+        t("an.territory_line", black=terr["black_score"], white=terr["white_score"],
+          komi=terr["komi"]),
+        t("an.winrate", a=f"{terr['black']:.0%}", b=f"{terr['white']:.0%}"),
     ]
 
 
@@ -95,8 +96,8 @@ def _chess_family(game: str, state):
     if game == "xiangqi":
         rate = ev.xiangqi_win_rate(state.board)
         metrics.append(
-            f"子力差 {rate['advantage']:+.1f}，"
-            f"胜率估算：红 {rate['red']:.0%} / 黑 {rate['black']:.0%}"
+            t("an.material", diff=rate["advantage"],
+              a=f"{rate['red']:.0%}", b=f"{rate['black']:.0%}")
         )
         from .skill.book import xiangqi_book
 
@@ -108,14 +109,15 @@ def _chess_family(game: str, state):
                 {
                     "rank": 1,
                     "title": info["next_move"],
-                    "detail": f"{info['name']} 的常见下一手（第 {info['step'] + 1} 手）",
+                    "detail": t("an.next_move", name=info["name"],
+                                step=info["step"] + 1),
                 }
             )
     else:
         rate = ev.chess_win_rate(state.board)
         metrics.append(
-            f"子力差 {rate['advantage']:+.1f}，"
-            f"胜率估算：白 {rate['white']:.0%} / 黑 {rate['black']:.0%}"
+            t("an.material", diff=rate["advantage"],
+              a=f"{rate['white']:.0%}", b=f"{rate['black']:.0%}")
         )
 
     return metrics, plans, opening_text
@@ -136,22 +138,33 @@ def _mahjong(state) -> list[str]:
 
     info = mj.analyze(hand, melds=melds, rivers=rivers, dora=dora)
     shanten = info["shanten"]
-    label = "已和牌" if shanten < 0 else "听牌" if shanten == 0 else f"{shanten} 向听"
+    if shanten < 0:
+        label = t("state.agari")
+    elif shanten == 0:
+        label = t("state.tenpai")
+    else:
+        label = t("state.n_shanten", n=shanten)
 
-    metrics = [f"手牌 {info['tiles']} 张，{label}（{info['type']}）"]
+    kind = {
+        "标准型": "type.standard",
+        "七对子": "type.chiitoi",
+        "国士无双": "type.kokushi",
+    }.get(info["type"], "type.standard")
+
+    metrics = [t("an.shanten", n=info["tiles"], state=label, type=t(kind))]
     if info["ukeire"]:
         tiles = " ".join(f"{u['tile']}×{u['left']}" for u in info["ukeire"][:6])
         metrics.append(t("an.remaining", tiles=tiles))
-    metrics.append(f"目标牌型：{'、'.join(info['yaku'])}")
+    metrics.append(t("an.yaku", yaku="、".join(info["yaku"])))
 
     counted = {who: len(tiles) for who, tiles in rivers.items() if tiles}
     if counted:
         parts = "，".join(f"{WHO_CN.get(who, who)} {n} 张" for who, n in counted.items())
-        metrics.append(f"牌河：{parts}")
+        metrics.append(t("an.river", parts=parts))
 
     total_seen = sum(1 for v in rivers.values() for _ in v)
     if total_seen:
-        metrics.append(f"场上已见 {total_seen} 张废牌，剩余牌按公开信息计算")
+        metrics.append(t("an.seen_discards", n=total_seen))
 
     return metrics
 
@@ -182,7 +195,7 @@ def _balatro(state, boss_name: str | None, baseline: dict | None):
     # 隐藏牌面的 Boss：识别不到就转成概率建议
     if not known and info["boss"] and str(info["boss"].get("kind", "")).startswith("hide"):
         blind = bj.cached_blind_advice()
-        metrics.append(f"盲选期望：出 {blind['best_count']} 张约 {blind['best_ev']} 分")
+        metrics.append(t("bal.blind", n=blind["best_count"], ev=blind["best_ev"]))
         top = blind["odds"][:4]
         metrics.append(
             "牌型概率：" + "、".join(f"{o['hand']} {o['prob']:.0%}" for o in top)
@@ -199,7 +212,7 @@ def _balatro(state, boss_name: str | None, baseline: dict | None):
     if info["current_hand"]:
         metrics.append(t("an.current_hand", hand=info["current_hand"]))
     if info["debuffed"]:
-        metrics.append(f"被削弱（不计分）：{' '.join(info['debuffed'])}")
+        metrics.append(t("bal.debuffed", cards=" ".join(info["debuffed"])))
     metrics.extend(info["tips"])
     metrics.extend(f"⚠ {w}" for w in info["warnings"])
 
@@ -210,13 +223,13 @@ def _balatro(state, boss_name: str | None, baseline: dict | None):
 
     keep = keep_advice(known)
     if keep["target"]:
-        metrics.append(f"留牌：保留 {' '.join(keep['keep'])} —— {keep['reason']}")
+        metrics.append(t("bal.keep", cards=" ".join(keep["keep"]), reason=keep["reason"]))
     else:
-        metrics.append(f"留牌：{keep['reason']}")
+        metrics.append(t("bal.keep_hint", reason=keep["reason"]))
 
     targets = bj.joker_target(ph["name"])
     if targets:
-        metrics.append("该找的小丑：" + "；".join(targets[:2]))
+        metrics.append(t("bal.joker_target", list="；".join(targets[:2])))
 
     enh_map = state.extra.get("enhancements") or {}
     if enh_map:
@@ -224,7 +237,7 @@ def _balatro(state, boss_name: str | None, baseline: dict | None):
         detail = "、".join(
             f"{card}={ENHANCE_NAMES.get(kind, kind)}" for card, kind in enh_map.items()
         )
-        metrics.append(f"增强牌：{detail}")
+        metrics.append(t("bal.enhance", list=detail))
         metrics.append(
             f"增强加成：+{aug['chips']} 筹码、+{aug['mult']:g} 倍率、×{aug['x_mult']:g}"
         )
