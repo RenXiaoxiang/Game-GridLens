@@ -13,8 +13,28 @@ import subprocess
 import sys
 from pathlib import Path
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-SETTINGS_PATH = PROJECT_ROOT / "configs" / "llm.json"
+def _project_root() -> Path:
+    """项目根目录。
+
+    源码运行是仓库根；打包成 exe 后是 exe 所在目录（PyInstaller 6 把资源
+    放在同级的 ``_internal/`` 里）。
+    """
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).resolve().parent
+    return Path(__file__).resolve().parent.parent
+
+
+def _resource_root() -> Path:
+    """只读资源（configs/templates/models）的根。"""
+    if getattr(sys, "frozen", False):
+        internal = _project_root() / "_internal"
+        return internal if internal.is_dir() else _project_root()
+    return Path(__file__).resolve().parent.parent
+
+
+PROJECT_ROOT = _project_root()
+RESOURCE_ROOT = _resource_root()
+SETTINGS_PATH = RESOURCE_ROOT / "configs" / "llm.json"
 
 DEFAULTS: dict = {
     "enabled": False,
@@ -96,7 +116,7 @@ def is_configured(config: dict | None = None) -> bool:
 
 
 # ------------------------------------------------------------------ 棋类引擎
-ENGINE_PATH = PROJECT_ROOT / "configs" / "engines.json"
+ENGINE_PATH = RESOURCE_ROOT / "configs" / "engines.json"
 
 ENGINE_DEFAULTS: dict = {
     "katago_path": "",
@@ -139,7 +159,7 @@ def engine_status() -> dict:
         value = str(cfg.get(key) or "").strip()
         if not value:
             result[key] = "未配置"
-        elif Path(value).exists() or (PROJECT_ROOT / value).exists():
+        elif Path(value).exists() or (RESOURCE_ROOT / value).exists():
             result[key] = "可用"
         else:
             result[key] = "文件不存在"
@@ -147,7 +167,7 @@ def engine_status() -> dict:
 
 
 # ------------------------------------------------------------------ 自动发现
-MODELS_DIR = PROJECT_ROOT / "models"
+MODELS_DIR = RESOURCE_ROOT / "models"
 
 _PROBE_CACHE: dict[str, bool] = {}
 
@@ -214,17 +234,18 @@ def discover_models() -> dict:
             break
 
     if chosen is not None:
-        found["katago_path"] = str(chosen.relative_to(PROJECT_ROOT))
+        # 相对资源根保存，后续用 RESOURCE_ROOT 拼回来
+        found["katago_path"] = str(chosen.relative_to(RESOURCE_ROOT))
 
     if found["katago_path"]:
         # katago_path 是相对项目根目录的，不是相对 models/
-        base = PROJECT_ROOT / Path(found["katago_path"]).parent
+        base = RESOURCE_ROOT / Path(found["katago_path"]).parent
         weights = sorted(base.glob("*.bin.gz")) or sorted(MODELS_DIR.rglob("*.bin.gz"))
         if weights:
-            found["katago_model"] = str(weights[0].relative_to(PROJECT_ROOT))
+            found["katago_model"] = str(weights[0].relative_to(RESOURCE_ROOT))
         configs = sorted(base.glob("*gtp*.cfg")) or sorted(MODELS_DIR.rglob("*gtp*.cfg"))
         if configs:
-            found["katago_config"] = str(configs[0].relative_to(PROJECT_ROOT))
+            found["katago_config"] = str(configs[0].relative_to(RESOURCE_ROOT))
 
     mortal_dir = MODELS_DIR / "mortal"
     if mortal_dir.is_dir() and any(mortal_dir.iterdir()):
