@@ -33,6 +33,12 @@ JOKER_SLOTS = 5
 
 @register("balatro")
 class BalatroAdapter(GameAdapter):
+    """Balatro（小丑牌）。
+
+    没有棋盘，只有三排卡牌：底部手牌、中上小丑牌、中央出牌区。
+    按槽位等分判断有没有牌，再交给模板匹配认牌面；牌面增强另外用颜色判断。
+    """
+
     default_config = {
         "areas": DEFAULT_AREAS,
         "hand_slots": HAND_SLOTS,
@@ -111,6 +117,7 @@ class BalatroAdapter(GameAdapter):
 
     # ------------------------------------------------------------------ 主流程
     def read(self, frame: np.ndarray) -> GameState:
+        """读一帧：手牌、小丑牌、出牌区，外加每张手牌的增强类型。"""
         state = self._state(frame)
         areas = self.config["areas"]
         self._pending = []

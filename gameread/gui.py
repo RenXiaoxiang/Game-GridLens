@@ -72,6 +72,12 @@ _BOARD_MAPS = {
 
 
 class GameReaderApp:
+    """主窗口。
+
+    界面分三块：左上画面预览、右上当前局面、下方分析建议。
+    识别是「点一次跑一次」，勾上「自动跟随」后由 :class:`ChangeWatcher`
+    检测画面变化自动触发。
+    """
     def __init__(self, root: tk.Tk):
         self.root = root
         self._photo: ImageTk.PhotoImage | None = None
@@ -239,6 +245,7 @@ class GameReaderApp:
             self._on_monitor_change()
 
     def current_monitor(self) -> Monitor | None:
+        """当前下拉框选中的屏幕；没有可用屏幕时返回 None。"""
         idx = self.monitor_box.current()
         return self.monitors[idx] if 0 <= idx < len(self.monitors) else None
 
@@ -706,6 +713,7 @@ def _shrink_quad(quad, ratio: float) -> list[list[float]]:
 
 
 def main() -> int:
+    """启动界面：开 DPI 感知 → 建窗口 → 进主循环。"""
     enable_dpi_awareness()
     import gameread.games  # noqa: F401  注册适配器
 

@@ -17,6 +17,8 @@ _REGISTRY: dict[str, type["GameAdapter"]] = {}
 
 
 def register(name: str):
+    """装饰器：把适配器类登记到注册表，``name`` 就是命令行/界面里的名字。"""
+
     def deco(cls: type["GameAdapter"]) -> type["GameAdapter"]:
         cls.name = name
         _REGISTRY[name] = cls
@@ -26,10 +28,12 @@ def register(name: str):
 
 
 def available() -> list[str]:
+    """已注册的适配器名（排序后），用于命令行补全和界面下拉框。"""
     return sorted(_REGISTRY)
 
 
 def create(name: str, config: dict | None = None) -> "GameAdapter":
+    """按名字创建适配器；名字不存在时抛 ``KeyError`` 并列出可选项。"""
     if name not in _REGISTRY:
         raise KeyError(f"没有名为 {name!r} 的适配器，可选: {available()}")
     return _REGISTRY[name](config)
@@ -80,6 +84,7 @@ class GameAdapter:
         raise NotImplementedError
 
     def close(self) -> None:
+        """释放资源（视频源、引擎进程等），默认什么都不做。"""
         pass
 
     # ------------------------------------------------------------------ 工具

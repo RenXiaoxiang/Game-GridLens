@@ -12,6 +12,10 @@ MAX_DISP_W, MAX_DISP_H = 1280, 820
 
 
 def fit_for_screen(img: np.ndarray) -> tuple[np.ndarray, float]:
+    """把截图缩到适合标定的显示尺寸，返回 ``(缩小后的图, 缩放比例)``。
+
+    坐标要换算回原图，所以比例必须跟着一起返回。
+    """
     h, w = img.shape[:2]
     scale = min(1.0, MAX_DISP_W / w, MAX_DISP_H / h)
     if scale >= 1.0:

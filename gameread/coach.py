@@ -39,6 +39,8 @@ _CN_PIECE = {
 
 @dataclass
 class Commentary:
+    """一次解说的结果：正文 + 分条要点 + 引擎数据。"""
+
     text: str
     bullets: list[str] = field(default_factory=list)
     engine: dict | None = None
@@ -97,6 +99,10 @@ class LLMClient:
 
 # ------------------------------------------------------------------- 解说器
 class Coach:
+    """解说器：规则 → 引擎 → LLM，三级逐级增强，任何一级不可用都能出话。
+
+    设计上只描述「已识别到的信息」，不允许 LLM 编造未提供的牌面或走法。
+    """
     def __init__(
         self,
         game: str,
@@ -118,6 +124,7 @@ class Coach:
 
     # ------------------------------------------------------------------ 对外
     def analyze(self, state, event: Event | None = None) -> Commentary:
+        """给一个局面出解说：先跑规则和引擎拿硬数据，再让 LLM 组织语言。"""
         bullets: list[str] = []
         engine_result: dict | None = None
 

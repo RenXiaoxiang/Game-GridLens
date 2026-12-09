@@ -36,6 +36,12 @@ BOARD_SLOTS = 7
 
 @register("hearthstone")
 class HearthstoneAdapter(GameAdapter):
+    """炉石传说。
+
+    手牌和场面都按固定槽位等分（手牌 10 格、场面 7 格），用边缘能量判断有没有牌，
+    再对占用的格子做模板匹配认卡。血量/费用是数字，走可选 OCR。
+    """
+
     default_config = {
         "areas": DEFAULT_AREAS,
         "hand_slots": HAND_SLOTS,
@@ -89,6 +95,7 @@ class HearthstoneAdapter(GameAdapter):
 
     # ------------------------------------------------------------------ 主流程
     def read(self, frame: np.ndarray) -> GameState:
+        """读一帧：手牌、场面随从、双方血量、法力水晶。"""
         state = self._state(frame)
         h, w = frame.shape[:2]
         areas = self.config["areas"]

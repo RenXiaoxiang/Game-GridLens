@@ -52,11 +52,13 @@ def load_config(path: str | Path | None, defaults: dict | None = None) -> dict:
 
 
 def resolve_path(path: str | Path, base: Path = PROJECT_ROOT) -> Path:
+    """相对路径按项目根目录展开，绝对路径原样返回。"""
     p = Path(path)
     return p if p.is_absolute() else (base / p)
 
 
 def save_config(path: str | Path, cfg: dict) -> Path:
+    """把配置（通常是标定结果）写成 JSON，父目录不存在会自动建。"""
     p = Path(path)
     if not p.is_absolute():
         p = CONFIG_DIR / p

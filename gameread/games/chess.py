@@ -14,6 +14,12 @@ START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
 
 @register("chess")
 class ChessAdapter(GameAdapter):
+    """国际象棋。
+
+    8×8 格心采样。格子黑白交替，所以估空格基准色时按 (行+列) 的奇偶分成两组，
+    否则浅色格和深色格会被平均成中间色，棋子就分不出来了。
+    """
+
     default_config = {
         "quad": None,
         "out_size": [800, 800],
@@ -73,6 +79,7 @@ class ChessAdapter(GameAdapter):
         return self._side(patch, r, c), 0.0
 
     def read(self, frame: np.ndarray) -> GameState:
+        """读一帧：校正棋盘、逐格采样、识别棋子，输出棋盘和 FEN。"""
         state = self._state(frame)
         if not self.config.get("quad"):
             return state.fail(

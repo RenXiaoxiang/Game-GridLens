@@ -74,6 +74,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """命令行入口：解析参数 → 打开输入源 → 识别 → 输出 JSON/图/解说。"""
     _fix_stdout()
     enable_dpi_awareness()
     import gameread.games  # noqa: F401  触发适配器注册

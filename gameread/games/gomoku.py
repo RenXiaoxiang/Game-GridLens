@@ -15,6 +15,12 @@ from .go import GoAdapter
 
 @register("gomoku")
 class GomokuAdapter(GoAdapter):
+    """五子棋。
+
+    和围棋共用同一套「格点采样 + 颜色分类」，只是盘面小（15×15）、格子间距大，
+    另外多了一步五连检测，用来判断谁赢了。
+    """
+
     default_config = {
         **GoAdapter.default_config,
         "board_size": 15,
@@ -64,6 +70,7 @@ class GomokuAdapter(GoAdapter):
         return found
 
     def read(self, frame: np.ndarray) -> GameState:
+        """读一帧：先按围棋的方式认黑白子，再检查有没有五连。"""
         state = super().read(frame)
         if not state.ok or not state.board:
             return state

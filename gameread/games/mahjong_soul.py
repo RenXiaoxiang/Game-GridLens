@@ -36,6 +36,12 @@ DEFAULT_AREAS = {
 
 @register("mahjong_soul")
 class MahjongSoulAdapter(GameAdapter):
+    """雀魂麻将。
+
+    读四块：底部手牌（13/14 张）、四家牌河、右下副露、顶部宝牌指示牌。
+    牌是 34 种固定图案的闭集，用模板匹配而不是 OCR（OCR 会把「一筒」认成「1」）。
+    """
+
     default_config = {
         "areas": DEFAULT_AREAS,
         "hand_slots": 14,
@@ -142,6 +148,7 @@ class MahjongSoulAdapter(GameAdapter):
 
     # ------------------------------------------------------------------ 主流程
     def read(self, frame: np.ndarray) -> GameState:
+        """读一帧：手牌、四家牌河、副露、宝牌指示牌。"""
         state = self._state(frame)
         h, w = frame.shape[:2]
         areas = self.config["areas"]

@@ -1,7 +1,7 @@
 """把本地棋谱数据整理成一份可读的 Markdown 文档。
 
     python tools/make_book_doc.py
-    -> docs/棋谱.md
+    -> docs/openings.md
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ from gameread.skill.book import gomoku_book, xiangqi_book  # noqa: E402
 def main() -> int:
     out_dir = ROOT / "docs"
     out_dir.mkdir(exist_ok=True)
-    path = out_dir / "棋谱.md"
+    path = out_dir / "openings.md"
 
     book = xiangqi_book()
     gomoku = gomoku_book()

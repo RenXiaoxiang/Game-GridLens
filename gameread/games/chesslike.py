@@ -19,6 +19,12 @@ from .. import vision
 
 @dataclass
 class BoardReading:
+    """一次棋盘读取的完整结果。
+
+    ``board`` 是二维符号表（"." 为空），``occupied`` 是每个格点有没有子，
+    ``scores`` 是判断用的异常像素占比，``warped`` 是透视校正后的图，方便调试。
+    """
+
     board: list[list[str]]
     occupied: list[list[bool]]
     scores: list[list[float]]
@@ -28,6 +34,7 @@ class BoardReading:
     confidence: list[list[float]] = field(default_factory=list)
 
     def count(self, symbols: str = "") -> int:
+        """统计棋盘上出现了多少个字符（不传参数就数所有非空点）。"""
         n = 0
         for row in self.board:
             for cell in row:
@@ -47,6 +54,11 @@ def resolve_quad(quad, width: int, height: int) -> np.ndarray:
 
 
 class GridBoardReader:
+    """棋盘类游戏的通用读取器：透视校正 → 格点采样 → 判断占用 → 分类。
+
+    象棋、国际象棋、围棋都走这一套，差异只在行列数、采样位置（交叉点还是格心）
+    和符号表。围棋/象棋用交叉点，国际象棋用格心。
+    """
     def __init__(
         self,
         rows: int,
@@ -174,6 +186,11 @@ class GridBoardReader:
 
     # ------------------------------------------------------------------- 主流程
     def read(self, frame: np.ndarray, classify=None) -> BoardReading:
+        """读一帧棋盘：校正 → 采样 → 判断占用 → 分类，返回 :class:`BoardReading`。
+
+        ``classify`` 是可选的分类回调，签名 ``(patch, row, col) -> str``；
+        不传就用子类默认的符号规则。
+        """
         h, w = frame.shape[:2]
         quad = resolve_quad(self.quad, w, h) if self.quad is not None else None
         if quad is None:

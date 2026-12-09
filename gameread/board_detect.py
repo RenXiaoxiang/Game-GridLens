@@ -246,6 +246,10 @@ def _validate(
 def validate_quad(
     img: np.ndarray, quad, rows: int, cols: int, tol: int = 2
 ) -> tuple[bool, int, int]:
+    """判断四边形是不是棋盘：透视校正后数某个方向的等间距暗线。
+
+    返回 ``(是否通过, 横向线数, 纵向线数)``。``tol`` 是允许的线数误差。
+    """
     ok, _diff, h_lines, v_lines = _validate(img, quad, rows, cols)
     return ok, h_lines, v_lines
 
@@ -395,6 +399,7 @@ def detect_board_quad(
 
 
 def quad_to_pixels(quad, width: int, height: int) -> np.ndarray:
+    """把归一化坐标（0~1）的四边形换算成像素坐标；已经是像素则原样返回。"""
     q = np.asarray(quad, dtype=np.float32).reshape(4, 2)
     if float(q.max()) <= 1.0 + 1e-6:
         q = q * np.array([width, height], dtype=np.float32)

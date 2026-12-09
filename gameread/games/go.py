@@ -25,6 +25,12 @@ SGF_LETTERS = "abcdefghijklmnopqrstuvwxyz"
 
 @register("go")
 class GoAdapter(GameAdapter):
+    """围棋。
+
+    19×19（可配 9/13）交叉点，只判断每个点是黑、白还是空，不需要模板。
+    做法是取所有格点颜色的中位数当棋盘底色，再按 Lab 距离和亮度分黑白。
+    """
+
     default_config = {
         "quad": None,
         "board_size": 19,
@@ -141,6 +147,7 @@ class GoAdapter(GameAdapter):
 
     # ---------------------------------------------------------------- 主流程
     def read(self, frame: np.ndarray) -> GameState:
+        """读一帧：采样所有交叉点，按颜色分黑白，输出棋盘和 SGF 点位。"""
         state = self._state(frame)
         if not self.config.get("quad"):
             return state.fail(

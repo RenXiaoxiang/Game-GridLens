@@ -19,6 +19,12 @@ START_FEN = "rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR w - - 0
 
 @register("xiangqi")
 class XiangqiAdapter(GameAdapter):
+    """中国象棋。
+
+    9 列 × 10 行交叉点。和围棋不同，这里必须认出具体兵种（帅仕相马车炮兵），
+    所以要走模板匹配；没有模板时只能按红/黑颜色粗分，并给出提示。
+    """
+
     default_config = {
         # 棋盘四角（左上、右上、右下、左下），归一化到窗口宽高
         "quad": None,
@@ -83,6 +89,7 @@ class XiangqiAdapter(GameAdapter):
 
     # ------------------------------------------------------------------ 主流程
     def read(self, frame: np.ndarray) -> GameState:
+        """读一帧：校正棋盘、逐点识别棋子兵种，输出棋盘、FEN 和子力统计。"""
         state = self._state(frame)
         if not self.config.get("quad"):
             return state.fail(

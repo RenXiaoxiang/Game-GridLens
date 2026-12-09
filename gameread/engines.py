@@ -21,10 +21,15 @@ from pathlib import Path
 
 
 class UciEngineError(RuntimeError):
-    pass
+    """引擎启动失败、超时、或进程意外退出。"""
 
 
 class UciEngine:
+    """UCI 引擎的轻量封装（Pikafish / Stockfish 都能用）。
+
+    后台线程持续读 stdout，主线程按 token 等待（``uciok`` / ``readyok`` /
+    ``bestmove``），这样既能设超时又不会死锁。
+    """
     def __init__(self, path: str | Path, options: dict | None = None, timeout: float = 15.0):
         resolved = shutil.which(str(path)) or (str(path) if Path(path).exists() else None)
         if not resolved:
@@ -81,6 +86,7 @@ class UciEngine:
 
     # ------------------------------------------------------------------ 对外
     def evaluate(self, fen: str, depth: int = 12, movetime_ms: int | None = None) -> dict | None:
+        """让引擎分析局面，返回评分、最佳着法和主要变例；FEN 不合法时返回 None。"""
         if not fen or fen.count("/") < 7:
             return None
         self._send("ucinewgame")
