@@ -1,0 +1,91 @@
+2026-12-10 01:54:34+0800: Running with following config:
+allowResignation = true
+lagBuffer = 1.0
+logAllGTPCommunication = true
+logDir = gtp_logs
+logSearchInfo = true
+logSearchInfoForChosenMove = false
+logToStderr = false
+maxTimePondering = 60.0
+maxVisits = 500
+numSearchThreads = 6
+ponderingEnabled = false
+resignConsecTurns = 3
+resignThreshold = -0.90
+rules = tromp-taylor
+searchFactorAfterOnePass = 0.50
+searchFactorAfterTwoPass = 0.25
+searchFactorWhenWinning = 0.40
+searchFactorWhenWinningThreshold = 0.95
+
+2026-12-10 01:54:34+0800: GTP Engine starting...
+2026-12-10 01:54:34+0800: KataGo v1.18.2
+2026-12-10 01:54:34+0800: Using TrompTaylor rules initially, unless GTP/GUI overrides this
+2026-12-10 01:54:34+0800: Using 6 CPU thread(s) for search
+2026-12-10 01:54:34+0800: nnRandSeed0 = 9644217641659005981
+2026-12-10 01:54:34+0800: After dedups: nnModelFile0 = models\katago\kata1-b18c384nbt.bin.gz useFP16 auto
+2026-12-10 01:54:34+0800: Initializing neural net buffer to be size 19 * 19 exactly
+2026-12-10 01:54:34+0800: Cuda backend thread 0: Found GPU NVIDIA GeForce RTX 5090 D memory 34162343936 compute capability major 12 minor 0
+2026-12-10 01:54:34+0800: Cuda backend thread 0: Model version 14 useFP16 = true useNHWC = true
+2026-12-10 01:54:34+0800: Cuda backend thread 0: Model name: kata1-b18c384nbt-s9996604416-d4316597426 (nbt convnet, 26326985 params)
+2026-12-10 01:54:34+0800: CUDA backend: running 1x1 NHWC convolutions as a GEMM
+2026-12-10 01:54:35+0800: Loaded neural net with nnXLen 19 nnYLen 19
+2026-12-10 01:54:35+0800: Initializing board with boardXSize 19 boardYSize 19
+2026-12-10 01:54:35+0800: Loaded config models\katago-cuda13\default_gtp.cfg
+2026-12-10 01:54:35+0800: Loaded model models\katago\kata1-b18c384nbt.bin.gz
+2026-12-10 01:54:35+0800: Model name: kata1-b18c384nbt-s9996604416-d4316597426
+2026-12-10 01:54:35+0800: GTP ready, beginning main protocol loop
+2026-12-10 01:54:35+0800: Controller: boardsize 19
+2026-12-10 01:54:35+0800: = 
+2026-12-10 01:54:35+0800: Controller: komi 6.5
+2026-12-10 01:54:35+0800: = 
+2026-12-10 01:54:35+0800: Controller: clear_board
+2026-12-10 01:54:35+0800: = 
+2026-12-10 01:54:35+0800: Controller: play B D16
+2026-12-10 01:54:35+0800: = 
+2026-12-10 01:54:35+0800: Controller: play W Q4
+2026-12-10 01:54:35+0800: = 
+2026-12-10 01:54:35+0800: Controller: genmove B
+2026-12-10 01:54:35+0800: MoveNum: 2 HASH: 4DCB937C73CF08FDB64ECD5ECA4DD9B1
+   A B C D E F G H J K L M N O P Q R S T
+19 . . . . . . . . . . . . . . . . . . .
+18 . . . . . . . . . . . . . . . . . . .
+17 . . . . . . . . . . . . . . . . . . .
+16 . . . X1. . . . . . . . . . . @ . . .
+15 . . . . . . . . . . . . . . . . . . .
+14 . . . . . . . . . . . . . . . . . . .
+13 . . . . . . . . . . . . . . . . . . .
+12 . . . . . . . . . . . . . . . . . . .
+11 . . . . . . . . . . . . . . . . . . .
+10 . . . . . . . . . . . . . . . . . . .
+ 9 . . . . . . . . . . . . . . . . . . .
+ 8 . . . . . . . . . . . . . . . . . . .
+ 7 . . . . . . . . . . . . . . . . . . .
+ 6 . . . . . . . . . . . . . . . . . . .
+ 5 . . . . . . . . . . . . . . . . . . .
+ 4 . . . . . . . . . . . . . . . O2. . .
+ 3 . . . . . . . . . . . . . . . . . . .
+ 2 . . . . . . . . . . . . . . . . . . .
+ 1 . . . . . . . . . . . . . . . . . . .
+
+koPOSITIONALscoreAREAtaxNONEsui1komi6.5
+Time taken: 0.656
+Root visits: 505
+New playouts: 505
+NN rows: 437
+NN batches: 147
+NN avg batch size: 2.97279
+PV: Q16 D4 R3 R4 Q3 P4 O3 R17 R16 Q17 P16 O18 N2 R9 F3 Q12
+Tree:
+: T  13.48c W  13.20c S   0.34c ( +0.5 L  +0.4) N     505  --  Q16 D4 R3 R4 Q3 P4 O3
+---Black(^)---
+Q16 : T  13.86c W  13.47c S   0.36c ( +0.6 L  +0.3) LCB   13.05c P 23.49% WF 480.3 PSV     633 N     170  --  Q16 D4 R3 R4 Q3 P4 O3 R17
+R3  : T  13.77c W  13.39c S   0.34c ( +0.5 L  +0.4) LCB   13.05c P 22.55% WF 627.5 PSV     626 N     228  --  R3 R4 Q3 P4 O3 D4 Q16 R17
+R16 : T  12.60c W  12.61c S   0.32c ( +0.5 L  +0.3) LCB   11.28c P  2.65% WF 134.8 PSV      20 N      49  --  R16 D4 R3 R4 Q3 P4 O2 C17
+Q17 : T  12.57c W  12.65c S   0.36c ( +0.6 L  +0.4) LCB   11.39c P  2.59% WF 107.0 PSV      19 N      39  --  Q17 D4 R3 R4 Q3 P4 O2 C17
+R6  : T   9.85c W  10.67c S   0.23c ( +0.4 L  +0.3) LCB  -18.17c P  2.95% WF  12.7 PSV       8 N       5  --  R6 Q16 D4 R5
+Q15 : T  10.88c W  11.09c S   0.14c ( +0.3 L  +0.2) LCB    3.07c P  1.10% WF  26.1 PSV       4 N      10  --  Q15 D4 Q17 C17 D17
+P16 : T   9.54c W  10.17c S   0.14c ( +0.4 L  +0.2) LCB -140.31c P  1.04% WF   5.4 PSV       2 N       2  --  P16 D4
+F17 : T   9.94c W   9.76c S   0.18c ( +0.4 L  +0.1) LCB -340.06c P  0.88% WF   2.7 PSV       2 N       1  --  F17
+
+2026-12-10 01:54:35+0800: = Q16

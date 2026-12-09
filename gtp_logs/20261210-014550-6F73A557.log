@@ -1,0 +1,136 @@
+2026-12-10 01:45:50+0800: Running with following config:
+allowResignation = true
+lagBuffer = 1.0
+logAllGTPCommunication = true
+logDir = gtp_logs
+logSearchInfo = true
+logSearchInfoForChosenMove = false
+logToStderr = false
+maxTimePondering = 60.0
+maxVisits = 500
+numSearchThreads = 6
+ponderingEnabled = false
+resignConsecTurns = 3
+resignThreshold = -0.90
+rules = tromp-taylor
+searchFactorAfterOnePass = 0.50
+searchFactorAfterTwoPass = 0.25
+searchFactorWhenWinning = 0.40
+searchFactorWhenWinningThreshold = 0.95
+
+2026-12-10 01:45:50+0800: GTP Engine starting...
+2026-12-10 01:45:50+0800: KataGo v1.18.2
+2026-12-10 01:45:50+0800: Using TrompTaylor rules initially, unless GTP/GUI overrides this
+2026-12-10 01:45:50+0800: Using 6 CPU thread(s) for search
+2026-12-10 01:45:50+0800: nnRandSeed0 = 2614842176510889885
+2026-12-10 01:45:50+0800: After dedups: nnModelFile0 = models\katago\kata1-b18c384nbt.bin.gz useFP16 auto
+2026-12-10 01:45:50+0800: Initializing neural net buffer to be size 19 * 19 exactly
+2026-12-10 01:45:50+0800: Cuda backend thread 0: Found GPU NVIDIA GeForce RTX 5090 D memory 34162343936 compute capability major 12 minor 0
+2026-12-10 01:45:50+0800: Cuda backend thread 0: Model version 14 useFP16 = true useNHWC = true
+2026-12-10 01:45:50+0800: Cuda backend thread 0: Model name: kata1-b18c384nbt-s9996604416-d4316597426 (nbt convnet, 26326985 params)
+2026-12-10 01:45:50+0800: CUDA backend: running 1x1 NHWC convolutions as a GEMM
+2026-12-10 01:45:51+0800: Loaded neural net with nnXLen 19 nnYLen 19
+2026-12-10 01:45:51+0800: Initializing board with boardXSize 19 boardYSize 19
+2026-12-10 01:45:51+0800: Loaded config models\katago-cuda13\default_gtp.cfg
+2026-12-10 01:45:51+0800: Loaded model models\katago\kata1-b18c384nbt.bin.gz
+2026-12-10 01:45:51+0800: Model name: kata1-b18c384nbt-s9996604416-d4316597426
+2026-12-10 01:45:51+0800: GTP ready, beginning main protocol loop
+2026-12-10 01:45:51+0800: Controller: boardsize 19
+2026-12-10 01:45:51+0800: = 
+2026-12-10 01:45:51+0800: Controller: komi 6.5
+2026-12-10 01:45:51+0800: = 
+2026-12-10 01:45:51+0800: Controller: clear_board
+2026-12-10 01:45:51+0800: = 
+2026-12-10 01:45:51+0800: Controller: play B D16
+2026-12-10 01:45:51+0800: = 
+2026-12-10 01:45:51+0800: Controller: play W Q4
+2026-12-10 01:45:51+0800: = 
+2026-12-10 01:45:51+0800: Controller: genmove B
+2026-12-10 01:45:55+0800: MoveNum: 2 HASH: 4DCB937C73CF08FDB64ECD5ECA4DD9B1
+   A B C D E F G H J K L M N O P Q R S T
+19 . . . . . . . . . . . . . . . . . . .
+18 . . . . . . . . . . . . . . . . . . .
+17 . . . . . . . . . . . . . . . . . . .
+16 . . . X1. . . . . . . . . . . @ . . .
+15 . . . . . . . . . . . . . . . . . . .
+14 . . . . . . . . . . . . . . . . . . .
+13 . . . . . . . . . . . . . . . . . . .
+12 . . . . . . . . . . . . . . . . . . .
+11 . . . . . . . . . . . . . . . . . . .
+10 . . . . . . . . . . . . . . . . . . .
+ 9 . . . . . . . . . . . . . . . . . . .
+ 8 . . . . . . . . . . . . . . . . . . .
+ 7 . . . . . . . . . . . . . . . . . . .
+ 6 . . . . . . . . . . . . . . . . . . .
+ 5 . . . . . . . . . . . . . . . . . . .
+ 4 . . . . . . . . . . . . . . . O2. . .
+ 3 . . . . . . . . . . . . . . . . . . .
+ 2 . . . . . . . . . . . . . . . . . . .
+ 1 . . . . . . . . . . . . . . . . . . .
+
+koPOSITIONALscoreAREAtaxNONEsui1komi6.5
+Time taken: 3.75
+Root visits: 505
+New playouts: 505
+NN rows: 450
+NN batches: 151
+NN avg batch size: 2.98013
+PV: Q16 D4 R3 R4 Q3 P4 O3 R17 R16 Q17 P16 O18 N2 R9 F3 Q12
+Tree:
+: T  13.74c W  13.41c S   0.35c ( +0.6 L  +0.4) N     505  --  Q16 D4 R3 R4 Q3 P4 O3
+---Black(^)---
+Q16 : T  14.29c W  13.85c S   0.39c ( +0.6 L  +0.4) LCB   13.53c P 23.49% WF 559.2 PSV     557 N     197  --  Q16 D4 R3 R4 Q3 P4 O3 R17
+R3  : T  13.92c W  13.52c S   0.34c ( +0.6 L  +0.4) LCB   13.24c P 22.55% WF 545.5 PSV     311 N     200  --  R3 R4 Q3 P4 O2 D4 Q16 C17
+R16 : T  12.69c W  12.61c S   0.33c ( +0.5 L  +0.3) LCB   11.41c P  2.65% WF 138.3 PSV      15 N      51  --  R16 D4 R3 R4 Q3 P4 O2 C17
+Q17 : T  12.60c W  12.56c S   0.35c ( +0.6 L  +0.4) LCB   11.23c P  2.59% WF  92.4 PSV      14 N      34  --  Q17 D4 C3 C4 D3 E4 F2 R15
+R6  : T  10.87c W  10.93c S   0.24c ( +0.4 L  +0.3) LCB   -8.69c P  2.95% WF  15.5 PSV       9 N       6  --  R6 Q16 D4 R5
+Q15 : T  11.53c W  11.66c S   0.19c ( +0.4 L  +0.3) LCB    6.84c P  1.10% WF  34.9 PSV       4 N      13  --  Q15 Q17 D4 R15 R14 R16 Q14 O17
+P16 : T  10.12c W  10.70c S   0.19c ( +0.4 L  +0.2) LCB -141.00c P  1.04% WF   5.4 PSV       2 N       2  --  P16 D4
+F17 : T   9.67c W   9.52c S   0.15c ( +0.4 L  +0.1) LCB -340.33c P  0.88% WF   2.7 PSV       2 N       1  --  F17
+
+2026-12-10 01:45:55+0800: = Q16
+2026-12-10 01:45:55+0800: Controller: genmove W
+2026-12-10 01:45:56+0800: MoveNum: 3 HASH: 5787A85F0599191A7D5F36FF0D50CBE1
+   A B C D E F G H J K L M N O P Q R S T
+19 . . . . . . . . . . . . . . . . . . .
+18 . . . . . . . . . . . . . . . . . . .
+17 . . . . . . . . . . . . . . . . . . .
+16 . . . X1. . . . . . . . . . . X3. . .
+15 . . . . . . . . . . . . . . . . . . .
+14 . . . . . . . . . . . . . . . . . . .
+13 . . . . . . . . . . . . . . . . . . .
+12 . . . . . . . . . . . . . . . . . . .
+11 . . . . . . . . . . . . . . . . . . .
+10 . . . . . . . . . . . . . . . . . . .
+ 9 . . . . . . . . . . . . . . . . . . .
+ 8 . . . . . . . . . . . . . . . . . . .
+ 7 . . . . . . . . . . . . . . . . . . .
+ 6 . . . . . . . . . . . . . . . . . . .
+ 5 . . . . . . . . . . . . . . . . . . .
+ 4 . . . @ . . . . . . . . . . . O2. . .
+ 3 . . . . . . . . . . . . . . . . . . .
+ 2 . . . . . . . . . . . . . . . . . . .
+ 1 . . . . . . . . . . . . . . . . . . .
+
+koPOSITIONALscoreAREAtaxNONEsui1komi6.5
+Time taken: 0.329
+Root visits: 504
+New playouts: 307
+NN rows: 308
+NN batches: 104
+NN avg batch size: 2.96154
+PV: D4 C3 C4 D3 E4 F3 C17 C16 D17 E16 F18 G2 C9 O3 D12 R6
+Tree:
+: T -13.65c W -13.54c S  -0.16c ( -0.6 L  -0.4) N     504  --  D4 C3 C4 D3 E4 F3 C17
+---White(^)---
+D4  : T -13.54c W -13.43c S  -0.15c ( -0.6 L  -0.3) LCB  -14.00c P 80.98% WF 1394.2 PSV    1393 N     490  --  D4 C3 C4 D3 E4 F3 C17 C16
+C4  : T -17.09c W -17.25c S  -0.42c ( -0.8 L  -0.5) LCB  -28.36c P  6.23% WF  21.1 PSV      18 N       8  --  C4 R3 Q3 R4 Q5
+D3  : T -18.92c W -17.93c S  -0.58c ( -1.0 L  -0.5) LCB  -61.73c P  4.18% WF  10.7 PSV       8 N       4  --  D3 C5 E4
+C3  : T -21.39c W -20.57c S  -0.82c ( -1.2 L  -0.7) LCB -371.39c P  1.22% WF   2.6 PSV       1 N       1  --  C3
+
+2026-12-10 01:45:56+0800: = D4
+2026-12-10 01:45:56+0800: Controller: quit
+2026-12-10 01:45:56+0800: Quit requested by controller
+2026-12-10 01:45:56+0800: = 
+2026-12-10 01:45:56+0800: GPU -1 finishing, processed 758 rows 255 batches
+2026-12-10 01:45:56+0800: All cleaned up, quitting
