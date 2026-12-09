@@ -4,6 +4,11 @@ __pycache__/
 .venv/
 venv/
 
+# 打包产物（build.spec 本身要提交，dist/build 不提交）
+dist/
+build/
+*.manifest
+
 # 测试产物（抓来的网图、临时裁剪、截图、生成样例）
 tests/real/*
 !tests/real/README.md

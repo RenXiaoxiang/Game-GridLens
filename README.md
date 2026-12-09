@@ -52,6 +52,28 @@ python tools/selftest.py          # 合成图逐格比对，28/28
 python tools/make_samples.py      # 生成离线样例
 ```
 
+## 打包成 exe
+
+```bash
+pip install pyinstaller
+pyinstaller build.spec --noconfirm
+```
+
+产物在 `dist/Game-GridLens/`，双击 `Game-GridLens.exe` 直接进界面。
+
+| 项 | 值 |
+|---|---|
+| exe | 5.7 MB |
+| 整个目录 | 约 179 MB（opencv 占大头） |
+| 启动 | 1~2 秒（onedir 模式，不用每次解压） |
+
+分发时**整个 `Game-GridLens` 文件夹一起给**，不能只拷 exe。
+
+打包后如果启动异常，同目录会生成 `error.log`，里面有完整堆栈。
+
+> 用 onedir 而不是 onefile：onefile 每次运行都要把 opencv 解压到临时目录，
+> 启动会慢 3~5 秒。onedir 只慢一次。
+
 ## 项目结构
 
 ```
