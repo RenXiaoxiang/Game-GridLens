@@ -1,4 +1,4 @@
-"""把本地棋谱数据整理成一份可读的 Markdown 文档。
+"""把开局数据整理成一份可读的 Markdown 文档（docs/openings.md）。
 
     python tools/make_book_doc.py
     -> docs/openings.md
@@ -25,11 +25,13 @@ def main() -> int:
     gomoku = gomoku_book()
 
     lines: list[str] = [
-        "# 本地棋谱",
+        "# Xiangqi Opening Book",
         "",
         "从公开棋理整理，供识别后的开局判断和教学解说使用。",
         "",
-        "## 中国象棋",
+        "> 本文档由 `tools/make_book_doc.py` 生成，改数据后重新跑一次即可，不要手改。",
+        "",
+        "## Xiangqi（中国象棋）",
         "",
         f"共 {len(book.openings)} 个常见开局。坐标说明：{book.coord_note}",
         "",
