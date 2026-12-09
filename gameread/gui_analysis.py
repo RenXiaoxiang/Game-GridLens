@@ -75,15 +75,66 @@ def _gomoku(state, side: str):
     return metrics, plans, (moves[0] if moves else None)
 
 
+_GO_ENGINE = None  # KataGo 实例缓存：启动一次用到底，别每次都拉进程
+
+
+def _go_engine():
+    """按配置懒加载 KataGo。不可用返回 None。"""
+    global _GO_ENGINE
+    if _GO_ENGINE is not None:
+        return _GO_ENGINE
+    from .settings import load_engines
+
+    cfg = load_engines()
+    path = str(cfg.get("katago_path") or "").strip()
+    if not path:
+        return None
+    try:
+        from .engines import GtpEngine
+
+        _GO_ENGINE = GtpEngine(
+            path,
+            model=str(cfg.get("katago_model") or "").strip() or None,
+            config=str(cfg.get("katago_config") or "").strip() or None,
+        )
+    except Exception:
+        _GO_ENGINE = None
+    return _GO_ENGINE
+
+
 def _go(state) -> list[str]:
     from .skill import eval as ev
 
     terr = ev.go_territory(state.board)
-    return [
+    metrics = [
         t("an.territory_line", black=terr["black_score"], white=terr["white_score"],
           komi=terr["komi"]),
         t("an.winrate", a=f"{terr['black']:.0%}", b=f"{terr['white']:.0%}"),
     ]
+
+    # 配了 KataGo 就用引擎精算，否则上面的估算是最终结果
+    engine = _go_engine()
+    if engine is not None and state.board:
+        try:
+            engine.clear()
+            size = len(state.board)
+            for r, row in enumerate(state.board):
+                for c, cell in enumerate(row):
+                    if cell in ("B", "W"):
+                        engine.play(cell, r, c)
+            info = engine.winrate("B")
+            rate = info.get("winrate")
+            if rate is not None:
+                metrics.insert(
+                    0,
+                    t("an.winrate", a=f"{rate:.0%}", b=f"{1 - rate:.0%}") + "  [KataGo]",
+                )
+            if info.get("move_gtp"):
+                metrics.append(f"KataGo 推荐：{info['move_gtp']}")
+        except Exception as exc:
+            metrics.append(f"KataGo：{exc}")
+
+    return metrics
 
 
 def _chess_family(game: str, state):
@@ -189,7 +240,39 @@ def _mahjong(state) -> list[str]:
     if total_seen:
         metrics.append(t("an.seen_discards", n=total_seen))
 
+    # 配了 Mortal 就让它给建议，没有就停在本地估算
+    mortal_advice = _mortal_advice(hand, rivers, melds, dora)
+    if mortal_advice:
+        metrics.insert(0, mortal_advice)
+
     return metrics
+
+
+def _mortal_advice(hand, rivers, melds, dora) -> str | None:
+    """调 Mortal 拿一句建议；没配置或失败就返回 None。"""
+    from .settings import load_engines
+
+    cfg = load_engines()
+    command = str(cfg.get("mortal_command") or "").strip()
+    if not command:
+        return None
+
+    try:
+        from .skill.mjai import build_game, to_jsonl
+        from .skill.mortal import MortalClient
+
+        events = build_game(hand, rivers, melds, dora=dora)
+        with MortalClient(command, timeout=20) as client:
+            result = client.predict(events)
+        if not result:
+            return None
+        pai = result.get("pai") or "?"
+        prob = result.get("prob")
+        if isinstance(prob, (int, float)):
+            return f"Mortal 建议打 {pai}（置信 {prob:.0%}）"
+        return f"Mortal 建议打 {pai}"
+    except Exception:
+        return None
 
 
 def _balatro(state, boss_name: str | None, baseline: dict | None):

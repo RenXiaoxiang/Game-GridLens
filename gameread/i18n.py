@@ -583,4 +583,32 @@ STRINGS: dict[str, dict[str, str]] = {
         "de": "Partie als mjai exportierbar (für Mortal u. Ä.)",
         "it": "Partita esportabile in mjai (per Mortal e simili)",
     },
+    "settings.engines": {
+        "zh": "引擎（可选）", "en": "Engines (optional)", "ja": "エンジン（任意）",
+        "ru": "Движки (необязательно)", "fr": "Moteurs (optionnel)",
+        "de": "Engines (optional)", "it": "Motori (opzionale)",
+    },
+    "settings.katago": {
+        "zh": "KataGo 路径", "en": "KataGo path", "ja": "KataGo のパス",
+        "ru": "Путь KataGo", "fr": "Chemin KataGo", "de": "KataGo-Pfad", "it": "Percorso KataGo",
+    },
+    "settings.katago_model": {
+        "zh": "KataGo 模型", "en": "KataGo model", "ja": "KataGo モデル",
+        "ru": "Модель KataGo", "fr": "Modèle KataGo", "de": "KataGo-Modell",
+        "it": "Modello KataGo",
+    },
+    "settings.mortal": {
+        "zh": "Mortal 命令", "en": "Mortal command", "ja": "Mortal コマンド",
+        "ru": "Команда Mortal", "fr": "Commande Mortal", "de": "Mortal-Befehl",
+        "it": "Comando Mortal",
+    },
+    "settings.hint_engine": {
+        "zh": "留空则不启用。KataGo 填 exe 路径，Mortal 填启动命令（如 python -m mortal）",
+        "en": "Leave empty to disable. KataGo: exe path; Mortal: launch command",
+        "ja": "空欄なら無効。KataGo は exe パス、Mortal は起動コマンド",
+        "ru": "Пусто — выключено. KataGo: путь к exe; Mortal: команда запуска",
+        "fr": "Vide = désactivé. KataGo : chemin exe ; Mortal : commande",
+        "de": "Leer = aus. KataGo: exe-Pfad; Mortal: Startbefehl",
+        "it": "Vuoto = disattivato. KataGo: percorso exe; Mortal: comando",
+    },
 }

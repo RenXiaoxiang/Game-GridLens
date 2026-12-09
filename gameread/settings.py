@@ -80,3 +80,54 @@ def is_configured(config: dict | None = None) -> bool:
     """是否已经填得能用了（地址和模型都非空）。"""
     cfg = config or load_llm()
     return bool(cfg.get("base_url") and cfg.get("model"))
+
+
+# ------------------------------------------------------------------ 棋类引擎
+ENGINE_PATH = PROJECT_ROOT / "configs" / "engines.json"
+
+ENGINE_DEFAULTS: dict = {
+    "katago_path": "",
+    "katago_model": "",
+    "katago_config": "",
+    "katago_visits": 200,
+    "mortal_command": "",
+    "xiangqi_engine": "",
+    "chess_engine": "",
+}
+
+
+def load_engines() -> dict:
+    """读引擎路径配置。"""
+    config = dict(ENGINE_DEFAULTS)
+    if ENGINE_PATH.exists():
+        try:
+            data = json.loads(ENGINE_PATH.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                config.update({k: v for k, v in data.items() if k in ENGINE_DEFAULTS})
+        except Exception:
+            pass
+    return config
+
+
+def save_engines(config: dict) -> Path:
+    payload = {k: config.get(k, ENGINE_DEFAULTS[k]) for k in ENGINE_DEFAULTS}
+    ENGINE_PATH.parent.mkdir(parents=True, exist_ok=True)
+    ENGINE_PATH.write_text(
+        json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+    return ENGINE_PATH
+
+
+def engine_status() -> dict:
+    """检查各引擎路径是否真的存在，给设置界面显示用。"""
+    cfg = load_engines()
+    result = {}
+    for key in ("katago_path", "katago_model", "mortal_command", "xiangqi_engine", "chess_engine"):
+        value = str(cfg.get(key) or "").strip()
+        if not value:
+            result[key] = "未配置"
+        elif Path(value).exists() or (PROJECT_ROOT / value).exists():
+            result[key] = "可用"
+        else:
+            result[key] = "文件不存在"
+    return result

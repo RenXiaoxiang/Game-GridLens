@@ -288,7 +288,7 @@ class GameReaderApp:
         cfg = load_llm()
         win = tk.Toplevel(self.root)
         win.title(t("settings.title"))
-        win.geometry("540x310")
+        win.geometry("560x560")
         win.transient(self.root)
         win.grab_set()
 
@@ -324,9 +324,39 @@ class GameReaderApp:
             row=4, column=0, columnspan=2, sticky="w", pady=(10, 4)
         )
 
+        # ---- 棋类引擎（可选）
+        from .settings import load_engines, save_engines
+
+        eng = load_engines()
+        katago_var = tk.StringVar(value=eng.get("katago_path", ""))
+        kata_model_var = tk.StringVar(value=eng.get("katago_model", ""))
+        mortal_var = tk.StringVar(value=eng.get("mortal_command", ""))
+
+        ttk.Separator(frame).grid(row=5, column=0, columnspan=2, sticky="ew", pady=(10, 4))
+        ttk.Label(frame, text=t("settings.engines")).grid(
+            row=6, column=0, columnspan=2, sticky="w", pady=(0, 2)
+        )
+        ttk.Label(frame, text=t("settings.katago")).grid(row=7, column=0, sticky="w", pady=3)
+        ttk.Entry(frame, textvariable=katago_var, width=46).grid(
+            row=7, column=1, sticky="ew", pady=3
+        )
+        ttk.Label(frame, text=t("settings.katago_model")).grid(
+            row=8, column=0, sticky="w", pady=3
+        )
+        ttk.Entry(frame, textvariable=kata_model_var, width=46).grid(
+            row=8, column=1, sticky="ew", pady=3
+        )
+        ttk.Label(frame, text=t("settings.mortal")).grid(row=9, column=0, sticky="w", pady=3)
+        ttk.Entry(frame, textvariable=mortal_var, width=46).grid(
+            row=9, column=1, sticky="ew", pady=3
+        )
+        ttk.Label(frame, text=t("settings.hint_engine"), foreground="#7b818c").grid(
+            row=10, column=0, columnspan=2, sticky="w", pady=(2, 2)
+        )
+
         status_var = tk.StringVar(value="")
         ttk.Label(frame, textvariable=status_var, foreground="#7b818c").grid(
-            row=5, column=0, columnspan=2, sticky="w", pady=4
+            row=12, column=0, columnspan=2, sticky="w", pady=4
         )
 
         def apply_preset(_event=None) -> None:
@@ -364,11 +394,19 @@ class GameReaderApp:
                     "timeout": cfg.get("timeout", 60),
                 }
             )
+            save_engines(
+                {
+                    **load_engines(),
+                    "katago_path": katago_var.get().strip(),
+                    "katago_model": kata_model_var.get().strip(),
+                    "mortal_command": mortal_var.get().strip(),
+                }
+            )
             self._append(t("settings.saved"))
             win.destroy()
 
         buttons = ttk.Frame(frame)
-        buttons.grid(row=6, column=0, columnspan=2, sticky="e", pady=(12, 0))
+        buttons.grid(row=11, column=0, columnspan=2, sticky="e", pady=(12, 0))
         ttk.Button(buttons, text=t("settings.test"), command=do_test).pack(side="left", padx=4)
         ttk.Button(buttons, text=t("settings.cancel"), command=win.destroy).pack(side="left", padx=4)
         ttk.Button(buttons, text=t("settings.save"), command=do_save).pack(side="left", padx=4)

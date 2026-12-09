@@ -21,5 +21,6 @@ tests/gui_shot.png
 tests/demo_*.mp4
 tests/demo_saved.png
 
-# 用户自己的 API key，绝对不要提交
+# 用户自己的 API key 和引擎路径，绝对不要提交
 configs/llm.json
+configs/engines.json

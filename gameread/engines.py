@@ -170,3 +170,180 @@ def format_score(result: dict | None, perspective: str = "红方") -> str:
     pawns = cp / 100.0
     side = "占优" if pawns > 0.5 else "略优" if pawns > 0.15 else "均势" if pawns > -0.15 else "略亏" if pawns > -0.5 else "劣势"
     return f"{perspective}{side}（{pawns:+.2f}）"
+
+
+# ---------------------------------------------------------------- KataGo (GTP)
+GTP_COLUMNS = "ABCDEFGHJKLMNOPQRST"  # GTP 协议跳过字母 I
+
+
+def gtp_to_rc(coord: str, size: int) -> tuple[int, int] | None:
+    """GTP 坐标 ``Q16`` -> 棋盘 ``(row, col)``（行 0 在上）。"""
+    coord = coord.strip().upper()
+    if not coord or coord in ("PASS", "RESIGN"):
+        return None
+    col = GTP_COLUMNS.find(coord[0])
+    if col < 0 or col >= size:
+        return None
+    try:
+        number = int(coord[1:])
+    except ValueError:
+        return None
+    if not 1 <= number <= size:
+        return None
+    return size - number, col
+
+
+def rc_to_gtp(row: int, col: int, size: int) -> str:
+    """棋盘 ``(row, col)`` -> GTP 坐标。"""
+    if not (0 <= row < size and 0 <= col < size):
+        return "pass"
+    return f"{GTP_COLUMNS[col]}{size - row}"
+
+
+class GtpEngine:
+    """GTP 引擎（KataGo / GNU Go）。
+
+    KataGo 启动参数一般是::
+
+        katago gtp -model kata1-b18c384nbt.bin.gz -config gtp.cfg
+
+    这里只封装「摆子 + 让引擎走一步 + 取胜率」，不碰训练和分布式部分。
+    """
+
+    def __init__(
+        self,
+        path: str | Path,
+        model: str | Path | None = None,
+        config: str | Path | None = None,
+        size: int = 19,
+        komi: float = 6.5,
+        timeout: float = 60.0,
+        subcommand: str | None = "gtp",
+        extra_args: list[str] | None = None,
+    ):
+        resolved = shutil.which(str(path)) or (str(path) if Path(path).exists() else None)
+        if not resolved:
+            raise UciEngineError(f"找不到 KataGo 可执行文件: {path}")
+
+        cmd = [resolved]
+        if subcommand:
+            cmd.append(subcommand)
+        if extra_args:
+            cmd += list(extra_args)
+        if model:
+            cmd += ["-model", str(model)]
+        if config:
+            cmd += ["-config", str(config)]
+
+        self.path = resolved
+        self.size = int(size)
+        self.timeout = float(timeout)
+        self._lines: queue.Queue[str | None] = queue.Queue()
+        self._proc = subprocess.Popen(
+            cmd,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            bufsize=1,
+            encoding="utf-8",
+            errors="replace",
+        )
+        # 后台线程读 stdout：readline() 本身不能超时，必须用队列 + 超时取
+        threading.Thread(target=self._read_loop, daemon=True).start()
+        self.boardsize(self.size)
+        self.komi(komi)
+
+    def _read_loop(self) -> None:
+        assert self._proc.stdout is not None
+        for line in self._proc.stdout:
+            self._lines.put(line.rstrip("\n"))
+        self._lines.put(None)
+
+    # ------------------------------------------------------------------ 通信
+    def _command(self, text: str) -> str:
+        if self._proc.poll() is not None:
+            raise UciEngineError("KataGo 进程已退出")
+        assert self._proc.stdin
+        self._proc.stdin.write(text + "\n")
+        self._proc.stdin.flush()
+
+        lines: list[str] = []
+        deadline = time.time() + self.timeout
+        while True:
+            remaining = deadline - time.time()
+            if remaining <= 0:
+                raise UciEngineError(f"等待 {text!r} 响应超时")
+            try:
+                line = self._lines.get(timeout=remaining)
+            except queue.Empty:
+                raise UciEngineError(f"等待 {text!r} 响应超时") from None
+            if line is None:
+                raise UciEngineError("KataGo 进程已退出")
+            if line.startswith("?") or line.startswith("="):
+                first = line[1:].strip()
+                if first:
+                    lines.append(first)
+                if line.startswith("?"):
+                    raise UciEngineError(f"KataGo 报错: {first}")
+                break
+            lines.append(line)
+        return "\n".join(lines)
+
+    # ------------------------------------------------------------------ 命令
+    def boardsize(self, size: int) -> None:
+        self._command(f"boardsize {size}")
+
+    def komi(self, value: float) -> None:
+        self._command(f"komi {value}")
+
+    def clear(self) -> None:
+        self._command("clear_board")
+
+    def play(self, color: str, row: int, col: int) -> None:
+        coord = rc_to_gtp(row, col, self.size)
+        self._command(f"play {'B' if color.upper().startswith('B') else 'W'} {coord}")
+
+    def genmove(self, color: str) -> tuple[int, int] | None:
+        """让引擎走一步，返回棋盘坐标。"""
+        reply = self._command(f"genmove {'B' if color.upper().startswith('B') else 'W'}")
+        return gtp_to_rc(reply.strip(), self.size)
+
+    def winrate(self, color: str, visits: int = 200) -> dict:
+        """让引擎分析当前局面，返回胜率与推荐点。
+
+        KataGo 的 ``kata-analyze`` 会持续输出，这里只取第一行报告。
+        """
+        self._command(f"kata-set-param maxVisits {int(visits)}")
+        reply = self._command("kata-analyze interval 1000")
+        best = None
+        rate = None
+        for line in reply.splitlines():
+            if not line.startswith("info"):
+                continue
+            parts = line.split()
+            for i, token in enumerate(parts):
+                if token == "winrate" and i + 1 < len(parts):
+                    rate = float(parts[i + 1])
+                elif token == "move" and i + 1 < len(parts) and best is None:
+                    best = parts[i + 1]
+            break
+        return {
+            "winrate": rate,
+            "move": gtp_to_rc(best, self.size) if best else None,
+            "move_gtp": best,
+        }
+
+    def close(self) -> None:
+        try:
+            if self._proc.poll() is None:
+                self._command("quit")
+                self._proc.wait(timeout=5)
+        except Exception:
+            self._proc.kill()
+
+    def __enter__(self) -> "GtpEngine":
+        return self
+
+    def __exit__(self, *exc) -> None:
+        self.close()
