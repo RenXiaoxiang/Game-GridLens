@@ -95,7 +95,7 @@ class GameReaderApp:
     # ------------------------------------------------------------------ 界面
     def _build_ui(self) -> None:
         root = self.root
-        root.title("屏幕棋牌识别")
+        root.title("Game-GridLens · 观局")
         root.geometry("1180x760")
         root.minsize(960, 620)
         root.configure(background="#14151a")
