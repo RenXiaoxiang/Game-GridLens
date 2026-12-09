@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import json
+import sys
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
@@ -112,6 +113,7 @@ class Coach:
         llm: LLMClient | None = None,
     ):
         self.game = game
+        self._llm_unavailable = False
         self.depth = int(depth)
         self.llm = llm
         self.engine: UciEngine | None = None
@@ -145,6 +147,9 @@ class Coach:
             bullets.append(f"刚刚：{event.detail}")
 
         text = "".join(f"· {line}\n" for line in bullets).strip()
+        if not text:
+            # 空盘、未开局、或识别不到有效内容时，至少给一句，别输出空字符串
+            text = "· 当前画面没有可解读的局势（可能是空盘或对局还没开始）。"
         result = Commentary(text=text, bullets=bullets, engine=engine_result, source="rule")
 
         if self.llm is not None:
@@ -258,6 +263,9 @@ class Coach:
     # ------------------------------------------------------------------ LLM
     def _polish(self, state, event, bullets, engine_result) -> str | None:
         assert self.llm is not None
+        if self._llm_unavailable:
+            return None
+
         facts = "\n".join(f"- {b}" for b in bullets)
         system = (
             "你是一名棋牌解说。只根据用户给出的事实解说，不要编造任何未提供的"
@@ -270,7 +278,18 @@ class Coach:
             f"局面字符串：{state.fen or '（无）'}\n"
             "请给出解说和建议。"
         )
-        return self.llm.chat(system, user)
+        text = self.llm.chat(system, user)
+        if text is None and not self._llm_unavailable:
+            # 只提示一次，之后静默回退，避免每帧刷屏
+            self._llm_unavailable = True
+            print(
+                "提示：LLM 服务连不上，已改用规则解说（不影响任何分析结果）。\n"
+                f"      当前地址：{self.llm.base_url}\n"
+                "      如需 LLM：装 Ollama 并 `ollama pull qwen2.5:7b`，"
+                "或用 --llm-url 指向其他 OpenAI 兼容服务。",
+                file=sys.stderr,
+            )
+        return text
 
     def close(self) -> None:
         if self.engine is not None:
