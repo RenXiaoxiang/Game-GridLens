@@ -12,6 +12,14 @@
 import sys
 import traceback
 
+# 控制台默认是 GBK，输出对勾、日文等字符会崩，统一成 UTF-8
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        if _stream is not None:
+            _stream.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
 
 def _log_crash() -> None:
     """打包成 exe 后没有控制台，异常写进同目录的 error.log 便于排查。"""
@@ -25,6 +33,13 @@ def _log_crash() -> None:
 
 
 def _run() -> int:
+    # 环境自检：看看引擎能不能用、缺什么
+    if "--check-env" in sys.argv:
+        from gameread.probe import check_environment, format_report
+
+        print(format_report(check_environment()))
+        return 0
+
     # 双击 exe 时 argv 只有程序本身，默认进界面
     if "--gui" in sys.argv or len(sys.argv) == 1:
         from gameread.gui import main as gui_main

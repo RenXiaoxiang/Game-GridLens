@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -148,6 +149,33 @@ def engine_status() -> dict:
 # ------------------------------------------------------------------ 自动发现
 MODELS_DIR = PROJECT_ROOT / "models"
 
+_PROBE_CACHE: dict[str, bool] = {}
+
+
+def _probe_runs(exe: Path) -> bool:
+    """试跑 ``exe version``，确认这个二进制在当前机器上真能启动。
+
+    CUDA 版缺 cuDNN 时退出码是 0xC0000135，直接返回 False。
+    结果缓存，避免每次调用都拉进程。
+    """
+    key = str(exe)
+    if key in _PROBE_CACHE:
+        return _PROBE_CACHE[key]
+    try:
+        result = subprocess.run(
+            [str(exe), "version"],
+            capture_output=True,
+            text=True,
+            timeout=40,
+            encoding="utf-8",
+            errors="replace",
+        )
+        ok = result.returncode == 0
+    except Exception:
+        ok = False
+    _PROBE_CACHE[key] = ok
+    return ok
+
 
 def discover_models() -> dict:
     """扫描 ``models/`` 目录，找出可用的引擎。
@@ -163,14 +191,30 @@ def discover_models() -> dict:
     """
     found = {"katago_path": "", "katago_model": "", "katago_config": "", "mortal_command": ""}
 
-    # 优先选不依赖 CUDA 运行库的版本：CUDA 版在没装 cuDNN 的机器上会直接
-    # 报 0xC0000135（缺 DLL），eigen(CPU) 版则到处能跑。
-    candidates = sorted(
-        (p for p in MODELS_DIR.rglob("katago.exe") if p.is_file()),
-        key=lambda p: (0 if "eigen" in str(p).lower() else 1, len(str(p))),
-    )
-    if candidates:
-        found["katago_path"] = str(candidates[0].relative_to(PROJECT_ROOT))
+    # 试跑每个 KataGo，按「能跑 + 后端快慢」排：
+    #   cuda（最快，要 cuDNN）> opencl（通用，首次启动慢）> eigen（纯 CPU，最慢）
+    candidates = [p for p in MODELS_DIR.rglob("katago.exe") if p.is_file()]
+
+    def rank(path: Path) -> tuple[int, int]:
+        text = str(path).lower()
+        if "cuda" in text:
+            priority = 0
+        elif "opencl" in text:
+            priority = 1
+        elif "eigen" in text:
+            priority = 2
+        else:
+            priority = 3
+        return (priority, len(text))
+
+    chosen = None
+    for exe in sorted(candidates, key=rank):
+        if _probe_runs(exe):
+            chosen = exe
+            break
+
+    if chosen is not None:
+        found["katago_path"] = str(chosen.relative_to(PROJECT_ROOT))
 
     if found["katago_path"]:
         base = MODELS_DIR / Path(found["katago_path"]).parent
