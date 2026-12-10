@@ -11,10 +11,11 @@
 from __future__ import annotations
 
 import logging
+import queue
+import threading
 import time
 import tkinter as tk
 from datetime import datetime
-from pathlib import Path
 from tkinter import messagebox, ttk
 
 import cv2
@@ -23,7 +24,7 @@ from PIL import Image, ImageTk
 
 from . import adapter as adapter_mod
 from .board_detect import detect_board_quad, quad_to_pixels
-from .calib import pick_quad
+from .calib import pick_area, pick_quad
 from .capture import Grabber, enable_dpi_awareness
 from .config import load_config, save_config
 from .gui_analysis import build_analysis
@@ -54,6 +55,12 @@ def game_from_label(label: str) -> str | None:
 BOARD_SHAPES = {"gomoku": (15, 15), "go": (19, 19), "xiangqi": (10, 9), "chess": (8, 8)}
 # 检测棋盘线时要数的线数（比格数多 1）
 DETECT_SHAPES = {"gomoku": (15, 15), "go": (19, 19), "xiangqi": (10, 9), "chess": (9, 9)}
+#: 区域类游戏「手动标定」时依次让用户框选的区域（按重要性排序）
+AREA_KEYS = {
+    "mahjong_soul": ("hand", "river"),
+    "hearthstone": ("hand", "board"),
+    "balatro": ("hand", "jokers"),
+}
 # 我方执子选项
 SIDE_KEYS = {
     "gomoku": ["side.black", "side.white"],
@@ -113,6 +120,8 @@ class GameReaderApp:
         self._watcher = None
         self._mahjong_tracker = None
         self._busy = False
+        #: 跨线程回调队列（后台线程只往里放，主线程定时取）
+        self._ui_queue: queue.Queue = queue.Queue()
 
         self.monitors: list[Monitor] = []
         self.config: dict = {}
@@ -123,6 +132,8 @@ class GameReaderApp:
         self._build_ui()
         self._refresh_monitors()
         self._on_game_change()
+        # 启动排空循环（必须在主线程里排第一次）
+        self.root.after(50, self._drain_ui_queue)
 
     # ------------------------------------------------------------------ 界面
     def _build_ui(self) -> None:
@@ -406,38 +417,77 @@ class GameReaderApp:
         preset_box.bind("<<ComboboxSelected>>", apply_preset)
 
         def do_test() -> None:
+            """测试连接。
+
+            必须放后台线程：LLMClient 的超时是 15s，在主线程里等就是整整
+            15 秒窗口不重绘、拖不动，用户会以为程序死了。
+            """
             from .coach import LLMClient
 
+            base_url = url_var.get().strip()
+            model = model_var.get().strip()
+            api_key = key_var.get().strip() or "none"
+
+            if not base_url:
+                # 空地址会让 urllib 抛 ValueError（unknown url type），先挡住
+                status_var.set(t("settings.fail", err="base_url 为空"))
+                return
+
             status_var.set(t("settings.testing"))
-            win.update_idletasks()
-            client = LLMClient(
-                base_url=url_var.get().strip(),
-                model=model_var.get().strip(),
-                api_key=key_var.get().strip() or "none",
-                timeout=15,
-            )
-            reply = client.chat("You are a test.", "Reply with OK only.")
-            status_var.set(t("settings.ok") if reply else t("settings.fail", err="no response"))
+
+            def worker() -> None:
+                reply = None
+                error = ""
+                try:
+                    client = LLMClient(
+                        base_url=base_url, model=model, api_key=api_key, timeout=15
+                    )
+                    reply = client.chat("You are a test.", "Reply with OK only.")
+                except Exception as exc:
+                    error = str(exc)
+
+                def apply() -> None:
+                    if reply:
+                        status_var.set(t("settings.ok"))
+                    else:
+                        status_var.set(t("settings.fail", err=error or "no response"))
+
+                self._post(apply)
+
+            threading.Thread(target=worker, daemon=True).start()
 
         def do_save() -> None:
-            save_llm(
-                {
-                    "enabled": enabled_var.get(),
-                    "base_url": url_var.get().strip(),
-                    "model": model_var.get().strip(),
-                    "api_key": key_var.get().strip(),
-                    "timeout": cfg.get("timeout", 60),
-                }
-            )
-            save_engines(
-                {
-                    **load_engines(),
-                    "katago_path": katago_var.get().strip(),
-                    "katago_model": kata_model_var.get().strip(),
-                    "katago_remote": remote_var.get().strip(),
-                    "mortal_command": mortal_var.get().strip(),
-                }
-            )
+            """保存设置。写盘失败（只读目录、磁盘满）必须告诉用户，
+            不能让对话框静默关掉——用户会以为已经存上了。"""
+            try:
+                save_llm(
+                    {
+                        "enabled": enabled_var.get(),
+                        "base_url": url_var.get().strip(),
+                        "model": model_var.get().strip(),
+                        "api_key": key_var.get().strip(),
+                        "timeout": cfg.get("timeout", 60),
+                    }
+                )
+                save_engines(
+                    {
+                        **load_engines(),
+                        "katago_path": katago_var.get().strip(),
+                        "katago_model": kata_model_var.get().strip(),
+                        "katago_remote": remote_var.get().strip(),
+                        "mortal_command": mortal_var.get().strip(),
+                    }
+                )
+            except OSError as exc:
+                messagebox.showerror(
+                    "保存失败",
+                    f"写入配置失败：{exc}\n\n"
+                    "设置没有保存。请检查程序目录下 configs/ 的写权限，"
+                    "或把程序移到有写权限的目录。",
+                    parent=win,
+                )
+                self._append(f"设置保存失败：{exc}")
+                return
             self._append(t("settings.saved"))
             win.destroy()
 
@@ -445,37 +495,39 @@ class GameReaderApp:
         buttons.grid(row=12, column=0, columnspan=2, sticky="e", pady=(12, 0))
 
         def do_docker_install() -> None:
-            """一键用 Docker 装 KataGo：后台构建镜像并启动容器。"""
-            import threading
+            """一键用 Docker 装 KataGo：后台检查 + 构建镜像 + 启动容器。
 
+            连 ``docker_available()`` 一起放进后台：它内部要跑 ``docker info``，
+            超时 20s；在主线程里调用就是 20 秒窗口假死。
+            """
             from . import docker_engine
-
-            if not docker_engine.docker_available():
-                status_var.set(t("settings.docker_need"))
-                return
 
             status_var.set(t("settings.docker_building"))
 
+            def set_status(text: str) -> None:
+                # 所有 Tk 变量更新都必须回主线程（走队列，不能直接 after）
+                self._post(lambda: status_var.set(text[:90]))
+
             def worker() -> None:
-                ok, message = docker_engine.install(
-                    log=lambda line: self.root.after(
-                        0, lambda: status_var.set(line[:90])
-                    )
-                )
+                if not docker_engine.docker_available():
+                    set_status(t("settings.docker_need"))
+                    return
+                ok, message = docker_engine.install(log=set_status)
                 if ok:
-                    remote_var.set(f"127.0.0.1:{docker_engine.DEFAULT_PORT}")
-                    self.root.after(0, lambda: status_var.set(t("settings.docker_running")))
-                else:
-                    self.root.after(
-                        0, lambda: status_var.set(t("settings.docker_fail", err=message[:70]))
+                    # 以前这里直接 remote_var.set(...)，是从工作线程改 Tk 变量
+                    self._post(
+                        lambda: (
+                            remote_var.set(f"127.0.0.1:{docker_engine.DEFAULT_PORT}"),
+                            status_var.set(t("settings.docker_running")),
+                        )
                     )
+                else:
+                    set_status(t("settings.docker_fail", err=message[:70]))
 
             threading.Thread(target=worker, daemon=True).start()
 
         def do_download_model() -> None:
             """一键下载 KataGo 权重，带百分比进度。"""
-            import threading
-
             from . import downloader
 
             existing = downloader.existing_weight()
@@ -487,26 +539,25 @@ class GameReaderApp:
                 def on_progress(done: int, total: int) -> None:
                     if total > 0:
                         percent = int(done * 100 / total)
-                        self.root.after(
-                            0,
+                        self._post(
                             lambda: status_var.set(
                                 t("settings.model_downloading", percent=percent)
-                            ),
+                            )
                         )
 
                 ok, message = downloader.download(
                     progress=on_progress,
-                    log=lambda line: self.root.after(0, lambda: status_var.set(line[:90])),
+                    log=lambda line: self._post(lambda: status_var.set(line[:90])),
                 )
                 if ok:
                     path = downloader.existing_weight()
                     size = int(path.stat().st_size / 1024 / 1024) if path else 0
-                    self.root.after(
-                        0, lambda: status_var.set(t("settings.model_done", size=size))
+                    self._post(
+                        lambda: status_var.set(t("settings.model_done", size=size))
                     )
                 else:
-                    self.root.after(
-                        0, lambda: status_var.set(t("settings.model_fail", err=message[:60]))
+                    self._post(
+                        lambda: status_var.set(t("settings.model_fail", err=message[:60]))
                     )
 
             threading.Thread(target=worker, daemon=True).start()
@@ -546,6 +597,8 @@ class GameReaderApp:
         self.btn_save.configure(text=t("btn.save"))
         self.btn_baseline.configure(text=t("btn.baseline"))
         self.chk_auto.configure(text=t("btn.auto"))
+        # chk_fusion 以前漏了，切语言后这个复选框会停在旧语言
+        self.chk_fusion.configure(text=t("btn.fusion"))
         self.btn_settings.configure(text=t("btn.settings"))
         self.status.configure(text=t("status.ready"))
         if self._last_frame is None:
@@ -700,6 +753,43 @@ class GameReaderApp:
                 pass
             self._watcher = None
 
+    def _post(self, fn) -> None:
+        """把一个回调交给 Tk 主线程执行。
+
+        **不要**在后台线程里直接调 ``root.after()``：Python 3.11 的 tkinter
+        会在 ``_register`` 里调 Tcl，跨线程调用直接抛
+        ``RuntimeError: main thread is not in main loop``（实测确认）。
+        而工作线程里的异常只会打到 stderr，打包版没有控制台，于是表现为
+        「进度条永远不动 / 分析结果永远不出来」这种毫无线索的假死。
+
+        正确做法：塞进队列，由主线程用自己的 after 定时排空。
+        """
+        self._ui_queue.put(fn)
+
+    def _drain_ui_queue(self) -> None:
+        """在主线程里排空跨线程回调队列（每 50ms 一次）。"""
+        while True:
+            try:
+                fn = self._ui_queue.get_nowait()
+            except queue.Empty:
+                break
+            try:
+                fn()
+            except Exception:
+                logger.exception("界面回调执行失败")
+        try:
+            self.root.after(50, self._drain_ui_queue)
+        except Exception:
+            logger.debug("主线程排空循环结束（窗口已销毁）")
+
+    def _finish_busy(self) -> None:
+        """解除「识别中」状态。"""
+        self._busy = False
+        try:
+            self.btn_recognize.configure(state="normal")
+        except Exception:
+            pass
+
     def _on_recognize(self) -> None:
         if self._busy:
             return
@@ -711,16 +801,26 @@ class GameReaderApp:
         self.btn_recognize.configure(state="disabled")
         self.status.configure(text=t("status.running"))
         self.root.update_idletasks()
+
+        started = False
         try:
-            self._recognize(monitor)
+            started = self._recognize(monitor)
         except Exception as exc:
             messagebox.showerror("识别失败", str(exc))
             self._append(f"识别失败：{exc}")
         finally:
-            self._busy = False
-            self.btn_recognize.configure(state="normal")
+            # 提前 return（没找到棋盘 / 缺区域配置）时在这里收尾；
+            # 正常路径由异步分析的回调负责解除 busy
+            if not started:
+                self._finish_busy()
 
-    def _recognize(self, monitor: Monitor) -> None:
+    def _recognize(self, monitor: Monitor) -> bool:
+        """识别一帧并显示结果。返回是否把「分析」交给了后台线程。
+
+        识别本身很轻（截图 + 定位 + 逐格分类，约 40~200ms），留在主线程；
+        耗时的**分析**（麻将要拉 Mortal 最长 20s，围棋要 KataGo genmove 数秒）
+        必须丢到后台线程，否则窗口会长时间「未响应」并且无法取消。
+        """
         t0 = time.time()
         frames: list = []
         with Grabber(backend="auto", region=monitor.rect) as grabber:
@@ -759,58 +859,58 @@ class GameReaderApp:
                     "\n✗ 没能自动找到棋盘，也没有手动标定。\n"
                     "  办法：点「手动标定」，在那张截图上点四个角。"
                 )
-                return
+                return False
         else:
             if not self.config.get("areas"):
                 self.status.configure(text=t("status.no_areas"))
                 self._append(
                     "\n✗ 这个游戏需要区域配置（configs/<游戏>.json 里的 areas）。\n"
-                    "  办法：点「手动标定」逐个框选。"
+                    "  办法：点「手动标定」，它会让你逐个框选手牌/牌河等区域。"
                 )
-                return
+                return False
 
         cfg = dict(self.config)
         if quad is not None:
             cfg["quad"] = quad
         adapter = adapter_mod.create(game, cfg)
-        state = adapter.read(frame)
+        try:
+            state = adapter.read(frame)
 
-        # 多帧融合：同一局面多识别几帧，逐格投票取多数
-        if self.fusion_var.get() and len(frames) > 1 and state.board:
-            from .fusion import vote_board
+            # 多帧融合：同一局面多识别几帧，逐格投票取多数
+            if self.fusion_var.get() and len(frames) > 1 and state.board:
+                from .fusion import unreliable, vote_board
 
-            boards = [state.board]
-            for extra_frame in frames[1:]:
-                try:
-                    extra_state = adapter.read(extra_frame)
-                    if extra_state.board:
-                        boards.append(extra_state.board)
-                except Exception:
-                    continue
-            if len(boards) > 1:
-                merged, confidence = vote_board(boards)
-                state.board = merged
-                state.extra["fusion_frames"] = len(boards)
-                from .fusion import unreliable
-
-                unsure = unreliable(confidence)
-                if unsure:
-                    state.extra["fusion_unsure"] = unsure
+                boards = [state.board]
+                for extra_frame in frames[1:]:
+                    try:
+                        extra_state = adapter.read(extra_frame)
+                        if extra_state.board:
+                            boards.append(extra_state.board)
+                    except Exception as exc:
+                        logger.debug("融合取帧失败，跳过: %s", exc)
+                        continue
+                if len(boards) > 1:
+                    merged, confidence = vote_board(boards)
+                    state.board = merged
+                    state.extra["fusion_frames"] = len(boards)
+                    unsure = unreliable(confidence)
+                    if unsure:
+                        state.extra["fusion_unsure"] = unsure
+        finally:
+            # GameAdapter.close() 的契约是释放视频源/引擎等资源；GUI 这条路
+            # 以前从不调用，只能等 GC
+            try:
+                adapter.close()
+            except Exception as exc:
+                logger.debug("适配器关闭失败: %s", exc)
 
         total_ms = (time.time() - t0) * 1000.0
-
-        result = build_analysis(
-            game, state, self.side_key(), self.boss_var.get(), self._balatro_baseline
-        )
-        hint = result["hint"]
-        opening_text = result["opening_text"]
-        analysis = result
 
         self._last_frame = frame
         self._last_state = state
         self._last_quad = quad
-        self._last_hint = hint
-        self._last_opening = opening_text
+        self._last_hint = None
+        self._last_opening = ""
 
         # 麻将：把这次识别喂给追踪器，累计出牌/副露事件
         if game == "mahjong_soul" and state.ok and self._mahjong_tracker is not None:
@@ -822,17 +922,62 @@ class GameReaderApp:
                 )
                 for event in events:
                     self._append(f"· {event['text']}")
-            except Exception:
-                pass
-        self._show_result(frame, state, quad, analysis)
+            except Exception as exc:
+                logger.debug("麻将追踪器更新失败: %s", exc)
+
+        # 先把局面画出来，分析结果稍后异步填进去
+        self._show_result(frame, state, quad, None)
+        self._report(state, source, detect_ms, total_ms, None)
 
         if not state.ok:
-            self.status.configure(text=f"识别不完整（{total_ms:.0f}ms）：{'; '.join(state.errors[:2])}")
+            done_text = f"识别不完整（{total_ms:.0f}ms）：{'; '.join(state.errors[:2])}"
         else:
-            self.status.configure(
-                text=f"识别完成 {total_ms:.0f}ms（截图 {(t1-t0)*1000:.0f} / 定位 {detect_ms:.0f}）"
+            done_text = (
+                f"识别完成 {total_ms:.0f}ms（截图 {(t1 - t0) * 1000:.0f} / "
+                f"定位 {detect_ms:.0f}）"
             )
-        self._report(state, source, detect_ms, total_ms, analysis)
+        # 分析跑完要恢复成这句，所以先留一份「已完工」文案，别把"正在分析…"也带进去
+        pending_text = f"{done_text}，正在分析…" if state.ok else done_text
+        self.status.configure(text=pending_text)
+
+        self._start_analysis(game, state, frame, quad, done_text)
+        return True
+
+    def _start_analysis(self, game, state, frame, quad, done_text: str) -> None:
+        """在后台线程跑分析，回到主线程再更新界面。
+
+        进线程之前先把要用的 Tk 变量读出来——Tk 变量只能在主线程访问。
+        ``done_text`` 是分析结束后状态栏要恢复的文案（由调用方在主线程算好）。
+        """
+        side = self.side_key()
+        boss = self.boss_var.get()
+        baseline = self._balatro_baseline
+
+        def worker() -> None:
+            result = None
+            try:
+                result = build_analysis(game, state, side, boss, baseline)
+            except Exception as exc:
+                logger.warning("生成分析失败: %s", exc)
+            self._post(
+                lambda: self._finish_analysis(state, result, frame, quad, done_text)
+            )
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _finish_analysis(self, state, analysis, frame, quad, done_text: str) -> None:
+        """分析跑完后的主线程收尾。"""
+        if analysis:
+            self._last_hint = analysis.get("hint")
+            self._last_opening = analysis.get("opening_text") or ""
+        self._render_analysis(state, analysis)
+        if analysis and state.ok:
+            self._show_result(frame, state, quad, analysis)
+        try:
+            self.status.configure(text=done_text)
+        except Exception:
+            pass
+        self._finish_busy()
 
     def _report(self, state, source: str, detect_ms: float, total_ms: float, analysis=None) -> None:
         self._render_state(state, source, detect_ms, total_ms)
@@ -861,7 +1006,16 @@ class GameReaderApp:
                 box.insert("end", f"★ {extra['win_reason']}\n", "star")
             turn = "黑棋" if (black + white) % 2 == 0 else "白棋"
             box.insert("end", f"该{turn}走{'（你）' if turn == side else '（对手）'}\n\n")
-        elif game in ("xiangqi", "chess"):
+        # 多帧融合的「不可靠格子」以前算完就丢，界面上看不到任何融合效果
+        if extra.get("fusion_frames"):
+            unsure = extra.get("fusion_unsure") or []
+            box.insert("end", t("ui.fusion_frames", n=extra["fusion_frames"]), "dim")
+            if unsure:
+                box.insert("end", t("ui.fusion_unsure", n=len(unsure)) + "\n", "warn")
+            else:
+                box.insert("end", t("ui.fusion_ok") + "\n", "good")
+
+        if game in ("xiangqi", "chess"):
             box.insert("end", f"棋子 {extra.get('piece_count', 0)} 个\n")
             if extra.get("uncertain_cells"):
                 box.insert("end", f"⚠ {extra['uncertain_cells']} 格没认出\n", "warn")
@@ -1071,18 +1225,40 @@ class GameReaderApp:
         self.status.configure(text=t("status.calibrating"))
         self.root.update_idletasks()
 
-        try:
-            quad = pick_quad(frame)
-        except Exception as exc:
-            messagebox.showerror("标定失败", f"标定窗口出错：{exc}")
-            return
-        if quad is None:
-            self.status.configure(text=t("status.cancelled"))
-            return
+        game = self.current_game()
+        if game in BOARD_SHAPES:
+            # 棋盘类：点四个角
+            try:
+                quad = pick_quad(frame)
+            except Exception as exc:
+                messagebox.showerror("标定失败", f"标定窗口出错：{exc}")
+                return
+            if quad is None:
+                self.status.configure(text=t("status.cancelled"))
+                return
+            self.config["quad"] = quad
+        else:
+            # 区域类（雀魂/炉石/小丑牌）：逐个框选手牌、牌河等区域。
+            # 以前这里无脑调 pick_quad，区域类游戏根本填不出 areas，
+            # 于是永远卡在「缺少区域配置」，而提示还让用户去点手动标定。
+            areas = dict(self.config.get("areas") or {})
+            for key in AREA_KEYS.get(game, ("hand",)):
+                try:
+                    picked = pick_area(frame, f"{game} / {key}")
+                except Exception as exc:
+                    messagebox.showerror("标定失败", f"标定窗口出错：{exc}")
+                    return
+                if picked is None:
+                    # 用户取消了这个区域，保留原值继续问下一个
+                    continue
+                areas[key] = picked
+            if not areas:
+                self.status.configure(text=t("status.cancelled"))
+                return
+            self.config["areas"] = areas
 
-        self.config["quad"] = quad
         try:
-            path = save_config(self.current_game(), self.config)
+            path = save_config(game, self.config)
         except OSError as exc:
             self.status.configure(text=t("status.cancelled"))
             messagebox.showerror(
@@ -1109,24 +1285,65 @@ class GameReaderApp:
         )
 
     def _save_snapshot(self) -> None:
+        """把当前帧 + 标定框存成 PNG，用于排查或留证。
+
+        路径锚定到程序目录而不是当前工作目录：双击 exe 时 CWD 是 exe 所在
+        目录，从快捷方式启动时又可能是别处，写到哪里完全不可预期。
+        ``cv2.imwrite`` 会失败并返回 False（只读目录、路径非法），必须检查，
+        否则会给用户一个假的「已保存」。
+        """
         if self._last_frame is None:
             messagebox.showinfo("提示", "先识别一次再保存")
             return
-        out_dir = Path("tests")
-        out_dir.mkdir(exist_ok=True)
-        path = out_dir / f"snapshot_{datetime.now():%Y%m%d_%H%M%S}.png"
+
+        from .settings import PROJECT_ROOT
+
+        out_dir = PROJECT_ROOT / "tests"
+        try:
+            out_dir.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            messagebox.showerror("保存失败", f"无法创建目录 {out_dir}：{exc}")
+            return
+
+        # 精确到毫秒，避免同一秒连点两次互相覆盖
+        path = out_dir / f"snapshot_{datetime.now():%Y%m%d_%H%M%S_%f}.png"
         canvas = self._last_frame.copy()
         if self._last_quad is not None:
             pts = quad_to_pixels(
                 self._last_quad, canvas.shape[1], canvas.shape[0]
             ).astype(np.int32)
             cv2.polylines(canvas, [pts], True, (0, 255, 120), 2)
-        cv2.imwrite(str(path), canvas)
+
+        ok = False
+        try:
+            ok = bool(cv2.imwrite(str(path), canvas))
+        except Exception as exc:
+            messagebox.showerror("保存失败", f"写入图片失败：{exc}")
+            return
+        if not ok:
+            messagebox.showerror(
+                "保存失败",
+                f"写入图片失败（{path}）。请检查目录写权限，"
+                "或路径里有没有特殊字符。",
+            )
+            return
+
         self.status.configure(text=f"已保存 {path}")
         self._append(f"已保存截图：{path}")
 
     def on_close(self) -> None:
+        """关窗口时把后台资源收干净。
+
+        ``_GO_ENGINE`` 是模块级缓存的 KataGo（子进程或 TCP 连接 + 读线程），
+        不关就会在程序退出后继续驻留，反复开关界面会累积多个进程。
+        """
         self._stop_auto()
+        try:
+            from .gui_analysis import close_go_engine
+
+            close_go_engine()
+        except Exception as exc:
+            logger.debug("关闭 KataGo 失败: %s", exc)
         self.root.destroy()
 
 

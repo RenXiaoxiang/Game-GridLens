@@ -41,6 +41,11 @@ class MortalClient:
         timeout: float = 20.0,
         extra_args: list[str] | None = None,
     ):
+        """启动 Mortal 子进程并挂一个读线程。
+
+        ``command`` 可以是 PATH 里的命令名、带空格的命令串（``python -m mortal``）
+        或可执行文件的完整路径。
+        """
         if isinstance(command, Path):
             args = [str(command)]
         elif isinstance(command, str):

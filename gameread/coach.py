@@ -48,6 +48,7 @@ class Commentary:
     source: str = "rule"  # rule / engine / llm
 
     def to_dict(self) -> dict[str, Any]:
+        """转成可 JSON 序列化的字典。"""
         return {
             "text": self.text,
             "bullets": self.bullets,
@@ -73,6 +74,7 @@ class LLMClient:
         self.timeout = timeout
 
     def chat(self, system: str, user: str) -> str | None:
+        """发一次对话请求，返回回复正文；连不上或解析失败返回 None。"""
         payload = {
             "model": self.model,
             "messages": [
@@ -292,6 +294,7 @@ class Coach:
         return text
 
     def close(self) -> None:
+        """关掉引擎子进程。可重复调用。"""
         if self.engine is not None:
             self.engine.close()
             self.engine = None

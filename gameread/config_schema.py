@@ -89,7 +89,6 @@ CONSTRAINTS: dict[str, dict[str, dict[str, Any]]] = {
         "river_rows": {"type": "integer", "min": 1, "max": 12},
         "river_cols": {"type": "integer", "min": 1, "max": 12},
         "tile_aspect": {"type": "number", "min": 0.3, "max": 1.5},
-        "auto_slots": {"type": "boolean"},
         "tight_crop": {"type": "boolean"},
         "require_four_rivers": {"type": "boolean"},
         "fingerprint_size": {"type": "integer", "min": 1, "max": 64},

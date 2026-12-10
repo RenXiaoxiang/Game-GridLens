@@ -37,6 +37,7 @@ def _parse_region(text: str) -> tuple[int, int, int, int]:
 
 
 def build_parser() -> argparse.ArgumentParser:
+    """构造命令行参数解析器（供 ``--help`` 和实际解析共用）。"""
     p = argparse.ArgumentParser(
         prog="gameread",
         description="纯图像读取游戏画面（不碰内存），支持实时窗口 / 视频 / 图片序列并生成解说",
@@ -295,7 +296,9 @@ def _live(game, source, timeline: Timeline, args) -> int:
             cv2.imshow("gameread", render(packet.image, state))
             if cv2.waitKey(1) & 0xFF == ord("q"):
                 break
-        if not args.loop and not args.show:
+        # --once 以前解析了却从没用过，行为全靠 not args.loop 决定；
+        # 现在让它真的有约束力：只要没显式 --loop，就只读一帧退出。
+        if args.once or not args.loop:
             break
         time.sleep(0.005)
     cv2.destroyAllWindows()

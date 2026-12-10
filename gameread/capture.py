@@ -248,6 +248,7 @@ class Grabber:
         return np.asarray(img)[:, :, ::-1].copy()
 
     def close(self) -> None:
+        """释放后台采集句柄。可重复调用。"""
         if self._sct is not None:
             self._sct.close()
             self._sct = None
@@ -259,6 +260,7 @@ class Grabber:
             self._cam = None
 
     def __enter__(self) -> "Grabber":
+        """支持 ``with Grabber(...) as g:``，退出时自动释放。"""
         return self
 
     def __exit__(self, *exc) -> None:

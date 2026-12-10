@@ -52,6 +52,7 @@ python tools/selftest.py          # 合成图逐格比对，28/28
 python tools/config_test.py       # 配置校验 / 采样一致性，41/41
 python tools/safety_test.py       # 安全与数据安全，21/21
 python tools/logic_test.py        # 识别正确性，37/37
+python tools/gui_test.py          # 界面线程安全 / 退出清理，12/12
 python tools/make_samples.py      # 生成离线样例
 ```
 
@@ -249,6 +250,7 @@ python tools/selftest.py
 python tools/config_test.py        # 41/41
 python tools/safety_test.py        # 21/21  安全与数据安全
 python tools/logic_test.py         # 37/37  识别正确性
+python tools/gui_test.py           # 12/12  界面线程安全（无头跑，不弹窗）
 ```
 
 再生成离线样例，验证整条 CLI 链路：
@@ -685,6 +687,11 @@ Balatro 一局会从「攒钱建流派」走到「堆倍率冲分」，同一套
 | 象棋 9×10 | 15 ms | 6.2 ms | 21 ms |
 
 端到端还要加截图（mss 约 60–140 ms）。瓶颈在截图，不在识别。
+
+界面这边把「识别」和「分析」拆开了：识别（截图 + 定位 + 逐格分类）留在主线程，
+耗时的分析（麻将要拉 Mortal，最长 20s；围棋要 KataGo genmove，数秒）丢到后台，
+所以窗口不会在分析期间假死。状态栏会先显示「识别完成 …，正在分析…」，
+分析回来后再更新建议面板。
 
 识别这一段做过一轮优化，**结果逐像素不变**（`tools/config_test.py` 里有对比用例）：
 

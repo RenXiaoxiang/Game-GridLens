@@ -20,6 +20,8 @@ _IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".bmp", ".webp"}
 
 @dataclass
 class FramePacket:
+    """一帧画面 + 它的序号/时间戳/来源标签。"""
+
     index: int
     image: np.ndarray
     timestamp: float  # 秒
@@ -32,9 +34,11 @@ class FrameSource:
     label = "source"
 
     def __iter__(self) -> Iterator[FramePacket]:  # pragma: no cover - 抽象
+        """逐帧产出。子类必须实现。"""
         raise NotImplementedError
 
     def close(self) -> None:
+        """释放底层资源（视频句柄、屏幕句柄）。可重复调用。"""
         pass
 
     def __enter__(self) -> "FrameSource":

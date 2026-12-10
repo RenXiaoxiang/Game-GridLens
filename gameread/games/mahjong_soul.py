@@ -45,8 +45,7 @@ class MahjongSoulAdapter(GameAdapter):
     default_config = {
         "areas": DEFAULT_AREAS,
         "hand_slots": 14,
-        "auto_slots": False,
-        "tight_crop": False,
+            "tight_crop": False,
         "tile_aspect": 0.63,
         "river_rows": 3,
         "river_cols": 6,
@@ -104,6 +103,10 @@ class MahjongSoulAdapter(GameAdapter):
         默认直接用区域整宽等分——标定时把手牌框紧就行，比自动检测稳。
         如果区域里手牌两侧留白较多，打开 ``tight_crop`` 用梯度找内容范围。
         """
+        if n <= 0:
+            # 配置里 hand_slots=0 之类会让下面的 span/n 直接 ZeroDivisionError；
+            # 按基类约定，配置问题不该抛异常，返回空列表让上层报「没读到牌」
+            return []
         if self.config.get("tight_crop"):
             x0, x1 = self._content_span(region)
         else:

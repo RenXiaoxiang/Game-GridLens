@@ -22,6 +22,8 @@ _PLAYER = {"w": "白方", "b": "黑方"}
 
 @dataclass
 class Snapshot:
+    """一次「稳定下来」的局面快照。"""
+
     index: int
     t: float
     state: GameState
@@ -30,6 +32,12 @@ class Snapshot:
 
 @dataclass
 class Event:
+    """两个相邻快照之间的差异，翻译成一句人话。
+
+    ``kind`` 取 place / move / capture / remove / change / draw / discard /
+    swap / hand_change。
+    """
+
     kind: str
     t: float
     detail: str
@@ -88,6 +96,11 @@ def _board_diff(before: list[list[str]], after: list[list[str]]):
 
 
 def detect_event(before: Snapshot, after: Snapshot) -> Event | None:
+    """对比两个快照，推出发生了什么；没有可描述的变化返回 None。
+
+    棋盘类看盘面差分（落子/走子/吃子/提子），卡牌类看手牌多重集差分
+    （摸牌/打牌/交换），其余退化成手牌数变化。
+    """
     game = after.state.game
     bb, ab = before.state.board, after.state.board
 
@@ -203,9 +216,14 @@ class Timeline:
 
     @property
     def last(self) -> Snapshot | None:
+        """最近一次提交的快照；还没有快照时返回 None。"""
         return self.snapshots[-1] if self.snapshots else None
 
     def push(self, state: GameState, t: float = 0.0) -> Event | None:
+        """喂一帧识别结果，返回因此产生的事件（还没有就返回 None）。
+
+        连续 ``stable_frames`` 帧签名一致才算稳定，避免抓到动画中间态。
+        """
         if not state.ok:
             self.skipped += 1
             return None
@@ -241,6 +259,7 @@ class Timeline:
 
     # ------------------------------------------------------------------ 汇总
     def summary(self) -> dict:
+        """整体统计，用于 ``--timeline`` 的 JSON 输出。"""
         return {
             "snapshots": len(self.snapshots),
             "events": len(self.events),
@@ -253,4 +272,5 @@ class Timeline:
 
 
 def player_name(turn: str | None) -> str:
+    """把 ``"w"`` / ``"b"`` 翻成中文名；未知返回「未知方」。"""
     return _PLAYER.get(turn or "", "未知方")

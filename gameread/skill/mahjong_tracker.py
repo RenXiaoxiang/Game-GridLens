@@ -25,6 +25,12 @@ def _diff(before: list[str], after: list[str]) -> list[str]:
 
 
 class MahjongTracker:
+    """把逐帧识别结果累加成「谁打了什么」的事件流。
+
+    手牌/牌河做多重集差分来推断摸牌、打牌、副露。注意它跨局不会自动重置，
+    切游戏时由界面重建实例。
+    """
+
     def __init__(self) -> None:
         self.hand: list[str] = []
         self.rivers: dict[str, list[str]] = {p: [] for p in PLAYERS}

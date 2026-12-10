@@ -103,6 +103,11 @@ class GameAdapter:
         return TEMPLATE_DIR / sub
 
     def read(self, frame: np.ndarray) -> GameState:  # pragma: no cover - 抽象
+        """读一帧，返回统一的状态结构。子类必须实现。
+
+        两种失败要区分开：识别不可信（画面糊了、没标定）返回 ``ok=False``；
+        程序写错了才抛异常。
+        """
         raise NotImplementedError
 
     def close(self) -> None:

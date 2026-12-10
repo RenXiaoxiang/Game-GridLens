@@ -5,9 +5,12 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from .i18n import t
+
+logger = logging.getLogger(__name__)
 
 
 def build_analysis(
@@ -78,6 +81,24 @@ def _gomoku(state, side: str):
 _GO_ENGINE = None  # KataGo 实例缓存：启动一次用到底，别每次都拉进程
 
 
+def close_go_engine() -> None:
+    """关闭缓存的 KataGo 引擎。
+
+    ``_GO_ENGINE`` 是模块级缓存（启动一次用到底），必须由宿主在退出时显式关闭：
+    ``GtpEngine`` 背后是一个子进程（或一条 TCP 连接）+ 一个读线程，不关就会在
+    程序退出后继续驻留，反复开关界面会累积多个进程占内存和端口。
+    """
+    global _GO_ENGINE
+    engine = _GO_ENGINE
+    _GO_ENGINE = None
+    if engine is None:
+        return
+    try:
+        engine.close()
+    except Exception:
+        pass
+
+
 def _go_engine():
     """按配置懒加载 KataGo。不可用返回 None。
 
@@ -106,7 +127,9 @@ def _go_engine():
             model=str(cfg.get("katago_model") or "").strip() or None,
             config=str(cfg.get("katago_config") or "").strip() or None,
         )
-    except Exception:
+    except Exception as exc:
+        # 只说一次，别每次分析都刷屏；用 INFO 让 -v 能看到原因
+        logger.info("KataGo 不可用，改用本地目数估算: %s", exc)
         _GO_ENGINE = None
     return _GO_ENGINE
 
@@ -265,7 +288,7 @@ def _mortal_advice(hand, rivers, melds, dora) -> str | None:
         return None
 
     try:
-        from .skill.mjai import build_game, to_jsonl
+        from .skill.mjai import build_game
         from .skill.mortal import MortalClient
 
         events = build_game(hand, rivers, melds, dora=dora)
@@ -311,7 +334,7 @@ def _balatro(state, boss_name: str | None, baseline: dict | None):
         metrics.append(t("bal.blind", n=blind["best_count"], ev=blind["best_ev"]))
         top = blind["odds"][:4]
         metrics.append(
-            "牌型概率：" + "、".join(f"{o['hand']} {o['prob']:.0%}" for o in top)
+            t("bal.blind_odds", list="、".join(f"{o['hand']} {o['prob']:.0%}" for o in top))
         )
         metrics.extend(blind["tips"])
         plans.append(
@@ -352,7 +375,7 @@ def _balatro(state, boss_name: str | None, baseline: dict | None):
         )
         metrics.append(t("bal.enhance", list=detail))
         metrics.append(
-            f"增强加成：+{aug['chips']} 筹码、+{aug['mult']:g} 倍率、×{aug['x_mult']:g}"
+            t("bal.enhance_bonus", chips=aug["chips"], mult=aug["mult"], x=aug["x_mult"])
         )
 
     if baseline:
@@ -389,6 +412,6 @@ def _balatro(state, boss_name: str | None, baseline: dict | None):
         )
     if info["plays"]:
         best = info["plays"][0]
-        metrics.insert(0, f"本手最高：{best['score']} 分（{best['hand']}）")
+        metrics.insert(0, t("an.best", score=best["score"], hand=best["hand"]))
 
     return metrics, plans

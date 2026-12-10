@@ -29,11 +29,17 @@ class Detection:
     meta: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
+        """转成可 JSON 序列化的字典。"""
         return asdict(self)
 
 
 @dataclass
 class GameState:
+    """一次识别的完整结果，所有游戏适配器的统一出口。
+
+    上层（CLI / 界面 / 解说 / 决策）只依赖这个结构，不依赖具体游戏。
+    ``ok=False`` 表示这次读取不可信，上层应当丢弃而不是硬用。
+    """
     game: str
     frame_size: tuple[int, int] = (0, 0)
     timestamp: float = field(default_factory=time.time)
@@ -55,26 +61,31 @@ class GameState:
     extra: dict[str, Any] = field(default_factory=dict)
 
     def fail(self, reason: str) -> "GameState":
+        """标记本次读取不可信，并记下原因；返回 self 便于链式调用。"""
         self.ok = False
         self.errors.append(reason)
         return self
 
     def add(self, detection: Detection) -> "GameState":
+        """追加一个识别目标；返回 self 便于链式调用。"""
         self.items.append(detection)
         return self
 
     def to_dict(self) -> dict[str, Any]:
+        """转成可 JSON 序列化的字典（``frame_size`` 元组变成列表）。"""
         data = asdict(self)
         data["frame_size"] = list(self.frame_size)
         return data
 
 
 def box_center(box: tuple[int, int, int, int]) -> tuple[int, int]:
+    """取矩形框 (x, y, w, h) 的中心点。"""
     x, y, w, h = box
     return x + w // 2, y + h // 2
 
 
 def iou(a: tuple[int, int, int, int], b: tuple[int, int, int, int]) -> float:
+    """两个 (x, y, w, h) 框的交并比，用于去重。"""
     ax, ay, aw, ah = a
     bx, by, bw, bh = b
     x1, y1 = max(ax, bx), max(ay, by)

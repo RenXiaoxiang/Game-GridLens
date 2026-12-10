@@ -25,6 +25,12 @@ logger = logging.getLogger(__name__)
 
 
 class ChangeWatcher:
+    """轮询屏幕中心一小块，判断画面「变了并稳定下来」。
+
+    两级路径的慢的那一半：``poll()`` 返回 True 时才值得跑一次完整识别。
+    用 ``with ChangeWatcher(...) as w`` 可以保证屏幕句柄被释放。
+    """
+
     def __init__(
         self,
         monitor_rect: tuple[int, int, int, int],

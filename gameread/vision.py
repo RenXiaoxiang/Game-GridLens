@@ -16,12 +16,14 @@ EPS = 1e-8
 
 # --------------------------------------------------------------------- 基础
 def to_gray(img: np.ndarray) -> np.ndarray:
+    """转灰度；已经是单通道就原样返回（避免多余拷贝）。"""
     if img.ndim == 2:
         return img
     return cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
 
 
 def to_hsv(img: np.ndarray) -> np.ndarray:
+    """BGR 转 HSV。按颜色分阵营时比 RGB 稳。"""
     return cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
 
 
@@ -59,6 +61,10 @@ def crop(img: np.ndarray, box: tuple[int, int, int, int]) -> np.ndarray:
 
 
 def resize(img: np.ndarray, size: tuple[int, int]) -> np.ndarray:
+    """缩放到 ``size=(width, height)``；尺寸不变时直接返回原图。
+
+    缩小用 ``INTER_AREA``（抗锯齿），放大用 ``INTER_LINEAR``。
+    """
     w, h = int(size[0]), int(size[1])
     if img.shape[1] == w and img.shape[0] == h:
         return img
@@ -98,6 +104,7 @@ def warp_quad(
 
 
 def apply_matrix(point: tuple[float, float], matrix: np.ndarray) -> tuple[float, float]:
+    """用 3x3 透视矩阵把一个点映射过去（含齐次坐标归一化）。"""
     vec = np.array([point[0], point[1], 1.0], dtype=np.float64)
     out = matrix @ vec
     out /= out[2] if abs(out[2]) > EPS else 1.0
@@ -169,6 +176,11 @@ def grid_intersections(
 
 
 def cell_size_from_grid(xs: np.ndarray, ys: np.ndarray, scale: float = 0.8) -> tuple[int, int]:
+    """按相邻格点间距估出采样块的 (宽, 高)。
+
+    ``scale`` 是块占格子的比例（0.7~0.8 比较稳：够大能盖住棋子，又不会吃进
+    隔壁格）。
+    """
     dx = float(np.median(np.diff(xs))) if len(xs) > 1 else 32.0
     dy = float(np.median(np.diff(ys))) if len(ys) > 1 else 32.0
     return max(2, int(dx * scale)), max(2, int(dy * scale))
@@ -218,6 +230,7 @@ def sample_grid(
 
 # ----------------------------------------------------------------- 颜色特征
 def mean_color(patch: np.ndarray) -> np.ndarray:
+    """一块图像的平均颜色（BGR，0~255 浮点）。"""
     return patch.reshape(-1, patch.shape[-1]).mean(axis=0)
 
 
@@ -361,11 +374,13 @@ class TemplateBank:
 
 # ------------------------------------------------------------- 几何小工具
 def quadrilateral_area(quad: np.ndarray) -> float:
+    """四边形面积（鞋带公式，返回绝对值）。"""
     pts = np.asarray(quad, dtype=np.float32).reshape(-1, 2)
     return float(abs(cv2.contourArea(pts)))
 
 
 def is_sane_quad(quad, min_area: float = 1000.0) -> bool:
+    """四边形是否合理：正好 4 个点且面积不小于 ``min_area``。"""
     pts = np.asarray(quad, dtype=np.float32).reshape(-1, 2)
     if pts.shape != (4, 2):
         return False
@@ -396,6 +411,7 @@ def find_rect_contours(
 
 
 def save_json(data, path: str | Path) -> None:
+    """把数据写成 UTF-8 JSON（父目录自动创建）。"""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "w", encoding="utf-8") as fh:

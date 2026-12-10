@@ -388,15 +388,19 @@ class GtpEngine:
 
     # ------------------------------------------------------------------ 命令
     def boardsize(self, size: int) -> None:
+        """设置棋盘大小（GTP ``boardsize``）。"""
         self._command(f"boardsize {size}")
 
     def komi(self, value: float) -> None:
+        """设置贴目（GTP ``komi``）。"""
         self._command(f"komi {value}")
 
     def clear(self) -> None:
+        """清空棋盘（GTP ``clear_board``）。"""
         self._command("clear_board")
 
     def play(self, color: str, row: int, col: int) -> None:
+        """按棋盘坐标落子。"""
         coord = rc_to_gtp(row, col, self.size)
         self._command(f"play {'B' if color.upper().startswith('B') else 'W'} {coord}")
 
@@ -431,6 +435,7 @@ class GtpEngine:
         }
 
     def close(self) -> None:
+        """关闭连接或结束引擎进程。可重复调用。"""
         if self._sock is not None:
             try:
                 self._sock.sendall(b"quit\r\n")

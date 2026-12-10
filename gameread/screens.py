@@ -6,6 +6,10 @@
 
 from __future__ import annotations
 
+import logging
+
+logger = logging.getLogger(__name__)
+
 import ctypes
 import sys
 from dataclasses import dataclass
@@ -87,7 +91,11 @@ def list_monitors() -> list[Monitor]:
     user32.EnumDisplayMonitors(0, 0, proc, 0)
 
     if not monitors:
-        monitors.append(Monitor(0, "screen", 0, 0, 1920, 1080, True))
+        # 枚举失败（远程会话、驱动异常）时给一个兜底项，但明确标出来：
+        # 以前伪造的是 "screen 1920x1080"，用户会以为那是真实主屏，
+        # 然后截图一直从错误的矩形抓，表现成"识别不到棋盘"却毫无线索。
+        logger.warning("EnumDisplayMonitors 没有返回任何显示器，使用兜底区域")
+        monitors.append(Monitor(0, "screen(枚举失败)", 0, 0, 1920, 1080, True))
     if not any(m.primary for m in monitors):
         monitors[0].primary = True
     return monitors
