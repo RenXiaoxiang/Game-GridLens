@@ -56,44 +56,6 @@ def load_config(path: str | Path | None, defaults: dict | None = None) -> dict:
     return deep_merge(cfg, user)
 
 
-def load_config_with_validation(
-    path: str | Path | None, game: str, defaults: dict | None = None
-) -> tuple[dict, list[str]]:
-    """加载配置并验证格式。
-
-    Args:
-        path: 配置文件路径
-        game: 游戏名称
-        defaults: 默认配置
-
-    Returns:
-        (配置字典, 错误信息列表)
-
-    Load a config and validate its format.
-
-    Args:
-        path: config file path
-        game: game name
-        defaults: default config
-
-    Returns:
-        (config dict, error list)
-    """
-    from .config_schema import validate_config
-
-    config = load_config(path, defaults)
-    ok, errors = validate_config(config, game)
-    return config, errors
-
-
-def resolve_path(path: str | Path, base: Path = PROJECT_ROOT) -> Path:
-    """相对路径按项目根目录展开，绝对路径原样返回。
-
-    Resolve a relative path against the project root; absolute paths are
-    returned unchanged.
-    """
-    p = Path(path)
-    return p if p.is_absolute() else (base / p)
 
 
 def save_config(path: str | Path, cfg: dict) -> Path:

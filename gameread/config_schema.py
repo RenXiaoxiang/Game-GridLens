@@ -169,15 +169,6 @@ def build_schema(game: str) -> dict[str, Any] | None:
     return schema
 
 
-#: 兼容旧接口：静态模式表（内容按需生成）
-#: legacy interface: the static schema table (its content is generated on demand)
-def get_schema(game: str) -> dict[str, Any] | None:
-    """获取指定游戏的配置模式。
-
-    Get the config schema of the given game.
-    """
-    return build_schema(game)
-
 
 def _validate_region(region: Any, path: str) -> list[str]:
     """校验一块归一化区域 {x,y,w,h} 是否落在 0~1 且宽高为正。

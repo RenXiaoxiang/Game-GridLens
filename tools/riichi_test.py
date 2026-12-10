@@ -230,10 +230,178 @@ def test_points() -> None:
     check("点数: 0 番返回 0", points(0, 30) == 0)
 
 
+# ------------------------------------------------------- 役满叠加 / stacked yakuman
+def test_yakuman_stack() -> None:
+    table = [
+        # (役满个数, 闲荣, 闲自摸总, 庄荣, 庄自摸总) / (yakuman count, non-dealer ron, non-dealer tsumo, dealer ron, dealer tsumo)
+        (1, 32000, 32000, 48000, 48000),
+        (2, 64000, 64000, 96000, 96000),
+        (3, 96000, 96000, 144000, 144000),
+    ]
+    bad = []
+    for n, a, b, c, d in table:
+        got = (
+            points(13 * n, 0, yakuman=n),
+            points(13 * n, 0, yakuman=n, tsumo=True),
+            points(13 * n, 0, yakuman=n, dealer=True),
+            points(13 * n, 0, yakuman=n, dealer=True, tsumo=True),
+        )
+        if got != (a, b, c, d):
+            bad.append(f"{n}倍役满 得{got} 期望{(a, b, c, d)}")
+    check("役满: 倍数叠加符合记分表（以前只要够 13 番就封顶）", not bad, "；".join(bad))
+
+    check(
+        "役满: 累计役满（不是真役满）仍按单个算",
+        points(13, 0) == 32000,
+        str(points(13, 0)),
+    )
+
+    # 大四喜（四风刻）+ 四暗刻 = 双役满 / four wind triplets plus four concealed triplets = double yakuman
+    four_winds = ["1z", "1z", "1z", "2z", "2z", "2z", "3z", "3z", "3z",
+                  "4z", "4z", "4z", "5z", "5z"]
+    info = detect_yaku(four_winds)
+    check(
+        "役满: 大四喜+四暗刻 被算成 2 倍役满",
+        info.get("yakuman") == 2,
+        f"yakuman={info.get('yakuman')}",
+    )
+    score = analyze_hand(four_winds)
+    check(
+        "役满: 大四喜端到端 64000（修复前 32000）",
+        score["points"] == 64000,
+        str(score["points"]),
+    )
+
+
+# ------------------------------------------------------------------- 杠 / kans
+def test_kan_fu() -> None:
+    """杠是刻子的 4 倍：明杠 8/16，暗杠 16/32。
+
+    A kan is four times a triplet: open 8/16, concealed 16/32.
+    """
+    rest = ["1p", "2p", "3p", "4p", "5p", "6p", "7s", "8s", "9s", "1z", "1z"]
+
+    # 明杠幺九 16 符，副露荣和底符 20 -> 36 取整 40 / open kan of terminals = 16 fu; open ron base 20 -> 36 -> 40
+    got = fu(rest, ["9m", "9m", "9m", "9m"], closed=False, tsumo=False)
+    check("杠: 明杠幺九 16 符（以前按刻子算只有 4）", got == 40, str(got))
+
+    # 明杠中张 8 符 -> 20+8=28 取整 30 / open kan of simples = 8 fu -> 28 -> 30
+    got = fu(rest, ["5m", "5m", "5m", "5m"], closed=False, tsumo=False)
+    check("杠: 明杠中张 8 符", got == 30, str(got))
+
+    # 暗杠中张 16 符 / concealed kan of simples = 16 fu
+    hand = ["5m", "5m", "5m", "5m", "1p", "2p", "3p", "4p", "5p", "6p",
+            "7s", "8s", "9s", "1z", "1z"]
+    got = fu(hand, closed=True, tsumo=True)
+    check("杠: 暗杠中张 16 符（手牌里 4 张也要能拆）", got == 40, str(got))
+
+    # 暗杠幺九 32 符 / concealed kan of terminals = 32 fu
+    hand9 = ["1m", "1m", "1m", "1m", "2p", "3p", "4p", "5p", "6p", "7p",
+             "7s", "8s", "9s", "1z", "1z"]
+    got = fu(hand9, closed=True, ron=True) if False else fu(hand9, closed=True, tsumo=True)
+    check("杠: 暗杠幺九 32 符", got == 60, str(got))
+
+    # 带暗杠的手牌必须能正常拆解并判定役，而不是「拆不开就当没役」。
+    # 注意 hand9（1111m + 234p + 567p + 789s + 1z1z）本来就没有役，
+    # 所以用一手全带体的牌来验证：5555m(暗杠) + 234p + 567p + 678s + 88s。
+    # so verify with an all-simples hand: 5555m (concealed kan) plus 234p, 567p, 678s and 88s.
+    tanyao_with_kan = ["5m", "5m", "5m", "5m", "2p", "3p", "4p", "5p", "6p",
+                       "7p", "6s", "7s", "8s", "8s", "8s"]
+    info = detect_yaku(tanyao_with_kan, closed=True)
+    check(
+        "杠: 带暗杠的手牌仍能判定役（断幺九）",
+        "tanyao" in {y["id"] for y in info["yaku"]},
+        f"han={info['han']}",
+    )
+    check(
+        "杠: 无役的暗杠手牌返回 0 番而不是崩",
+        detect_yaku(hand9, closed=True)["han"] == 0,
+    )
+
+
+# --------------------------------------------------------- 听牌形状 / wait shapes
+def test_wait_shape() -> None:
+    """同一手牌，和牌张不同 => 形状不同 => 平和成立与否不同。
+
+    Same hand, different winning tile => different wait shape => pinfu or not.
+
+    以前平和不看听牌形状，只要「四组顺子 + 非役牌雀头」就给，会高估。
+    Pinfu used to ignore the wait shape and overcount.
+    """
+    from gameread.skill.riichi import wait_shapes
+
+    # 234m 234p 567p 789s + 33s
+    hand = ["2m", "3m", "4m", "2p", "3p", "4p", "5p", "6p", "7p",
+            "7s", "8s", "9s", "3s", "3s"]
+    check("形状: 和 2m 是两面", wait_shapes(hand, "2m") == {"ryanmen"},
+          str(wait_shapes(hand, "2m")))
+    check("形状: 和 3s（雀头）是单骑", wait_shapes(hand, "3s") == {"tanki"},
+          str(wait_shapes(hand, "3s")))
+
+    def has_pinfu(tile):
+        return "pinfu" in {y["id"] for y in detect_yaku(hand, winning_tile=tile)["yaku"]}
+
+    check("平和: 两面听成立", has_pinfu("2m"))
+    check("平和: 单骑听不成立（以前会误判成平和）", not has_pinfu("3s"))
+
+    # 嵌张：234s 里的 3s（手上是 2s4s） / closed wait: 3s in 234s while holding 2s and 4s
+    kanchan = ["2m", "3m", "4m", "2p", "3p", "4p", "5p", "6p", "7p",
+               "2s", "3s", "4s", "8p", "8p"]
+    check("形状: 24s 和 3s 是嵌张", wait_shapes(kanchan, "3s") == {"kanchan"},
+          str(wait_shapes(kanchan, "3s")))
+    check(
+        "平和: 嵌张不成立",
+        "pinfu" not in {y["id"] for y in detect_yaku(kanchan, winning_tile="3s")["yaku"]},
+    )
+    check(
+        "平和: 同一手和 2s 是两面，成立",
+        "pinfu" in {y["id"] for y in detect_yaku(kanchan, winning_tile="2s")["yaku"]},
+    )
+
+    # 边张：123m 里和 3m（手上 1m2m） / edge wait: 3m of 123m while holding 1m and 2m
+    penchan = ["1m", "2m", "3m", "2p", "3p", "4p", "5p", "6p", "7p",
+               "7s", "8s", "9s", "8p", "8p"]
+    check("形状: 12m 和 3m 是边张", wait_shapes(penchan, "3m") == {"penchan"},
+          str(wait_shapes(penchan, "3m")))
+    check(
+        "平和: 边张不成立",
+        "pinfu" not in {y["id"] for y in detect_yaku(penchan, winning_tile="3m")["yaku"]},
+    )
+
+    # 双碰 / dual pair
+    shanpon = ["1m", "2m", "3m", "4p", "5p", "6p", "7s", "8s", "9s",
+               "1z", "1z", "5z", "5z", "5z"]
+    check("形状: 双碰", wait_shapes(shanpon, "5z") == {"shanpon"},
+          str(wait_shapes(shanpon, "5z")))
+
+    # 不知道和牌张时：形状不确定 / without the winning tile the shape is unknown
+    check(
+        "形状: 不给和牌张时返回全部可能形状",
+        len(wait_shapes(hand)) > 1,
+        str(sorted(wait_shapes(hand))),
+    )
+    info = detect_yaku(hand)
+    check("平和: 形状未知时标记 wait_known=False", info["wait_known"] is False)
+    check(
+        "平和: 形状未知时仍用近似（否则界面永远判不出平和），但已标记不确定",
+        "pinfu" in {y["id"] for y in info["yaku"]} and info["wait_known"] is False,
+    )
+    check(
+        "平和: 知道和牌张后 wait_known=True",
+        detect_yaku(hand, winning_tile="2m")["wait_known"] is True,
+    )
+
+    # 13 张听牌态算不出形状 / a 13-tile tenpai hand has no shape
+    check("形状: 13 张听牌态返回空集", wait_shapes(hand[:13]) == set())
+
+
 def main() -> int:
     test_yaku()
     test_shousuushii()
     test_points()
+    test_yakuman_stack()
+    test_kan_fu()
+    test_wait_shape()
 
     total = sum(results)
     print(f"\n{total}/{len(results)} 通过")

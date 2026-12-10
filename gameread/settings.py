@@ -16,10 +16,13 @@ and so on -- just fill in base_url and model correctly.
 
 from __future__ import annotations
 
+import logging
 import json
 import subprocess
 import sys
 from pathlib import Path
+
+logger = logging.getLogger(__name__)
 
 def _project_root() -> Path:
     """项目根目录。
@@ -115,8 +118,8 @@ def load_llm() -> dict:
             data = json.loads(SETTINGS_PATH.read_text(encoding="utf-8"))
             if isinstance(data, dict):
                 config.update({k: v for k, v in data.items() if k in DEFAULTS})
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("读取 LLM 设置失败，改用默认值: %s", exc)
     return config
 
 
@@ -133,14 +136,6 @@ def save_llm(config: dict) -> Path:
     )
     return SETTINGS_PATH
 
-
-def is_configured(config: dict | None = None) -> bool:
-    """是否已经填得能用了（地址和模型都非空）。
-
-    Whether it is usable yet: both base_url and model are non-empty.
-    """
-    cfg = config or load_llm()
-    return bool(cfg.get("base_url") and cfg.get("model"))
 
 
 # ------------------------------------------------------------------ 棋类引擎 / board game engines
@@ -171,8 +166,8 @@ def load_engines() -> dict:
             data = json.loads(ENGINE_PATH.read_text(encoding="utf-8"))
             if isinstance(data, dict):
                 config.update({k: v for k, v in data.items() if k in ENGINE_DEFAULTS})
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("读取引擎设置失败，改用默认值: %s", exc)
     return config
 
 
@@ -188,23 +183,6 @@ def save_engines(config: dict) -> Path:
     )
     return ENGINE_PATH
 
-
-def engine_status() -> dict:
-    """检查各引擎路径是否真的存在，给设置界面显示用。
-
-    Check that every engine path really exists, for the settings screen.
-    """
-    cfg = load_engines()
-    result = {}
-    for key in ("katago_path", "katago_model", "mortal_command", "xiangqi_engine", "chess_engine"):
-        value = str(cfg.get(key) or "").strip()
-        if not value:
-            result[key] = "未配置"
-        elif Path(value).exists() or (RESOURCE_ROOT / value).exists():
-            result[key] = "可用"
-        else:
-            result[key] = "文件不存在"
-    return result
 
 
 # ------------------------------------------------------------------ 自动发现 / auto-discovery

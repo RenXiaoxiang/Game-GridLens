@@ -25,10 +25,7 @@ so a conversion layer is needed.
 
 from __future__ import annotations
 
-import json
-from collections import Counter
 
-from .mahjong import tile_index, tile_name
 
 # 本项目字牌（1z~7z） -> mjai 字母 / project honors (1z~7z) -> mjai letters
 HONOR_MAP = {"1z": "E", "2z": "S", "3z": "W", "4z": "N", "5z": "P", "6z": "F", "7z": "C"}
@@ -49,17 +46,6 @@ def to_mjai_pai(card: str) -> str | None:
         return card
     return None
 
-
-def from_mjai_pai(pai: str) -> str | None:
-    """mjai 牌名 -> 本项目牌名。
-
-    mjai tile name -> project tile name.
-    """
-    if pai in HONOR_BACK:
-        return HONOR_BACK[pai]
-    if len(pai) == 2 and pai[0].isdigit() and pai[1] in "mps":
-        return pai
-    return None
 
 
 def _clean(cards: list[str]) -> list[str]:
@@ -229,31 +215,5 @@ def build_game(
     return events
 
 
-def to_jsonl(events: list[dict]) -> str:
-    """转成 mjai 的 JSONL 文本（每行一个事件）。
-
-    Render mjai JSONL text (one event per line).
-    """
-    return "\n".join(json.dumps(e, ensure_ascii=False) for e in events)
 
 
-def from_events(tracker_events: list[dict], hand: list[str], rivers: dict, melds: dict) -> list[dict]:
-    """把 :class:`MahjongTracker` 的事件流直接转成 mjai。
-
-    Convert a :class:`MahjongTracker` event stream straight to mjai.
-    """
-    return build_game(hand, rivers, melds)
-
-
-def summarize(events: list[dict]) -> dict:
-    """给界面用的统计。
-
-    Counters for the UI.
-    """
-    counts = Counter(e.get("type") for e in events)
-    return {
-        "events": len(events),
-        "tsumo": counts.get("tsumo", 0),
-        "dahai": counts.get("dahai", 0),
-        "pon": counts.get("pon", 0),
-    }

@@ -310,22 +310,6 @@ def _validate(
     return ok, quality, len(h_peaks), len(v_peaks)
 
 
-def validate_quad(
-    img: np.ndarray, quad, rows: int, cols: int, tol: int = 2
-) -> tuple[bool, int, int]:
-    """判断四边形是不是棋盘：透视校正后数某个方向的等间距暗线。
-
-    返回 ``(是否通过, 横向线数, 纵向线数)``。``tol`` 是允许的线数误差。
-
-    Is this quad a board? Warp it and count evenly spaced dark lines along one
-    direction.
-
-    Returns ``(passed, horizontal lines, vertical lines)``. ``tol`` is the
-    allowed line-count error.
-    """
-    ok, _diff, h_lines, v_lines = _validate(img, quad, rows, cols)
-    return ok, h_lines, v_lines
-
 
 def _contour_quads(img: np.ndarray, min_area_ratio: float, limit: int) -> list[np.ndarray]:
     # 先补一圈边：Canny 的边缘如果碰到画面边界，findContours 会沿边界把轮廓

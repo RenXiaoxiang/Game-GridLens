@@ -11,12 +11,14 @@ weight file, so it runs on a background thread and reports progress through a ca
 
 from __future__ import annotations
 
+import logging
 import shutil
 import subprocess
-import sys
 from pathlib import Path
 
 from .settings import RESOURCE_ROOT
+
+logger = logging.getLogger(__name__)
 
 DEFAULT_PORT = 12345
 CONTAINER_NAME = "katago-gtp"
@@ -120,8 +122,8 @@ def install(log=None) -> tuple[bool, str]:
         if log is not None:
             try:
                 log(text)
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.debug("调用方的日志回调抛异常，忽略: %s", exc)
 
     path = docker_command()
     if not path:

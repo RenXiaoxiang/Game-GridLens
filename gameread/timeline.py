@@ -313,10 +313,3 @@ class Timeline:
         }
 
 
-def player_name(turn: str | None) -> str:
-    """把 ``"w"`` / ``"b"`` 翻成中文名；未知返回「未知方」。
-
-    Map ``"w"`` / ``"b"`` to the Chinese side name; unknown turns return an unknown-side
-    label.
-    """
-    return _PLAYER.get(turn or "", "未知方")

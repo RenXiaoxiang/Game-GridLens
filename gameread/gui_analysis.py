@@ -113,8 +113,8 @@ def close_go_engine() -> None:
         return
     try:
         engine.close()
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.debug("关闭缓存的 KataGo 失败: %s", exc)
 
 
 def _go_engine():

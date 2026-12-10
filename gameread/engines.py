@@ -214,8 +214,8 @@ class UciEngine:
                     self._proc.wait(timeout=3)
                 except subprocess.TimeoutExpired:
                     self._proc.kill()
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.debug("结束引擎进程失败，可能已经退出: %s", exc)
 
     def _kill_quietly(self) -> None:
         """无条件杀掉子进程，用于构造失败后的收尾。
@@ -227,8 +227,8 @@ class UciEngine:
             if self._proc.poll() is None:
                 self._proc.kill()
                 self._proc.wait(timeout=3)
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.debug("等待引擎进程退出超时，放弃等待: %s", exc)
 
     def __enter__(self) -> "UciEngine":
         """支持 with 语句，退出时自动关闭。
@@ -394,15 +394,15 @@ class GtpEngine:
         if self._sock is not None:
             try:
                 self._sock.close()
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.debug("关闭引擎 socket 失败: %s", exc)
             self._sock = None
         try:
             if self._proc is not None and self._proc.poll() is None:
                 self._proc.kill()
                 self._proc.wait(timeout=3)
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.debug("等待引擎进程退出超时，放弃等待: %s", exc)
 
     def _read_loop(self) -> None:
         assert self._proc is not None and self._proc.stdout is not None
@@ -426,8 +426,8 @@ class GtpEngine:
                 while b"\n" in buffer:
                     line, buffer = buffer.split(b"\n", 1)
                     self._lines.put(line.decode("utf-8", "replace").rstrip("\r"))
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.debug("读引擎输出失败，线程退出: %s", exc)
         self._lines.put(None)
 
     # ------------------------------------------------------------------ 通信 / Communication
@@ -543,8 +543,8 @@ class GtpEngine:
             try:
                 self._sock.sendall(b"quit\r\n")
                 self._sock.close()
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.debug("关闭远程引擎 socket 失败: %s", exc)
             self._sock = None
             return
         try:

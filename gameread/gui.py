@@ -853,8 +853,8 @@ class GameReaderApp:
         try:
             if self._watcher.poll() and not self._busy:
                 self._on_recognize()
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("自动跟随时识别失败，已跳过这一次（下一轮仍会重试）: %s", exc)
         if self.auto_var.get():
             self.root.after(120, self._auto_tick)
 
@@ -862,8 +862,8 @@ class GameReaderApp:
         if self._watcher is not None:
             try:
                 self._watcher.close()
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.debug("关闭变化监听失败: %s", exc)
             self._watcher = None
 
     def _post(self, fn) -> None:
@@ -917,8 +917,8 @@ class GameReaderApp:
         self._busy = False
         try:
             self.btn_recognize.configure(state="normal")
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("没能把「识别」按钮恢复可用，界面可能卡在禁用状态: %s", exc)
 
     def _on_recognize(self) -> None:
         if self._busy:
@@ -1129,8 +1129,8 @@ class GameReaderApp:
             self._show_result(frame, state, quad, analysis)
         try:
             self.status.configure(text=done_text)
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.debug("更新状态栏失败（窗口可能正在销毁）: %s", exc)
         self._finish_busy()
 
     def _report(self, state, source: str, detect_ms: float, total_ms: float, analysis=None) -> None:
@@ -1347,8 +1347,8 @@ class GameReaderApp:
             self.state_text.insert("end", text + "\n", "dim")
             self.state_text.see("end")
             self.state_text.configure(state="disabled")
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.debug("恢复局面文本框状态失败（窗口可能正在销毁）: %s", exc)
 
     # ------------------------------------------------------------------ 其它 / misc
     def _calibrate(self) -> None:
@@ -1553,8 +1553,8 @@ def main() -> int:
     try:
         dpi = root.winfo_fpixels("1i")
         root.tk.call("tk", "scaling", dpi / 72.0)
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.debug("设置 Tk DPI 缩放失败，用默认值: %s", exc)
 
     app = GameReaderApp(root)
     root.protocol("WM_DELETE_WINDOW", app.on_close)

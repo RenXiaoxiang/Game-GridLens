@@ -29,8 +29,8 @@ def _fix_stdout() -> None:
     for stream in (sys.stdout, sys.stderr):
         try:
             stream.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[union-attr]
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.debug("标准输出无法改成 UTF-8（被重定向到管道时），继续: %s", exc)
 
 
 def _parse_region(text: str) -> tuple[int, int, int, int]:

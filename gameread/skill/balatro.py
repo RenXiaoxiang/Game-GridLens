@@ -167,16 +167,6 @@ def advise(
     }
 
 
-def debuff_summary(boss_id: str | None) -> str:
-    """把 Boss 的负面效果翻译成一句话。
-
-    Turn the boss penalty into a single sentence.
-    """
-    boss = boss_by_id(boss_id)
-    if not boss:
-        return "无 Boss 限制"
-    return f"{boss['cn']}：{boss['effect']}"
-
 
 # ---------------------------------------------------------------- 盲选概率 / Blind-pick odds
 # 牌型基础分（筹码, 倍率） / base score per hand type (chips, mult)

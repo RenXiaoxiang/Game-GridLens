@@ -61,8 +61,8 @@ def enable_dpi_awareness() -> None:
     except Exception:
         try:
             ctypes.windll.user32.SetProcessDPIAware()
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.debug("开启 DPI 感知失败（旧系统），继续用默认缩放: %s", exc)
 
 
 def list_windows(keyword: str | None = None) -> list[tuple[int, str]]:

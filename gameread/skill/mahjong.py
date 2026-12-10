@@ -70,13 +70,6 @@ def tile_name(idx: int) -> str:
     return f"{idx - 26}z"
 
 
-def count_tiles(counts: list[int]) -> int:
-    """手牌总张数。
-
-    Total number of tiles in the hand.
-    """
-    return sum(counts)
-
 
 def _meld_shanten(counts, melds: int, taatsu: int, pair: int, idx: int, best: list[int]) -> None:
     """递归拆面子/搭子，更新最优向听。

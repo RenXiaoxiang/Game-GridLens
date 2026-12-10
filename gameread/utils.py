@@ -107,36 +107,6 @@ def setup_logging(level: int = logging.INFO, log_file: str | None = None) -> Non
     root_logger.setLevel(level)
 
 
-def load_json_file(path: str | Path, required: bool = True) -> dict | None:
-    """加载 JSON 文件。
-
-    Args:
-        path: 文件路径
-        required: 是否必需，非必需时文件不存在返回 None
-
-    Returns:
-        JSON 数据字典，或 None（非必需且文件不存在）
-
-    Raises:
-        FileNotFoundError: 文件不存在（当 required=True）
-        json.JSONDecodeError: JSON 格式错误
-
-    Load a JSON file.
-
-    With ``required=False`` a missing file returns None instead of raising; a
-    malformed file still raises ``json.JSONDecodeError``.
-    """
-    import json
-
-    p = Path(path)
-    if not p.exists():
-        if required:
-            raise FileNotFoundError(f"配置文件不存在: {path}")
-        return None
-
-    with open(p, "r", encoding="utf-8") as fh:
-        return json.load(fh)
-
 
 _TYPE_MAP: dict[str, Any] = {
     "str": str,

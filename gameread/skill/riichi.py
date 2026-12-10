@@ -46,12 +46,13 @@ wins (the standard riichi scoring rule).
 
 Deliberate simplifications, also flagged in the return values
 -------------------------------------------------------------
-- Wait shape (ryanmen/kanchan/penchan) is not judged: without knowing which tile
-  won it cannot be determined. Pinfu is approximated as "four runs + a non-yakuhai
-  pair" and may overcount.
-- Kans are counted as triplets for fu (the 2/4 vs 8/16 difference is skipped).
+- Wait shape is judged exactly when ``winning_tile`` is given (``wait_shapes``
+  decomposes the complete hand and locates the winning tile). Without it the
+  shape is ambiguous, so pinfu falls back to "four runs + a non-yakuhai pair",
+  may overcount, and the result carries ``wait_known=false``.
 - Dora, honba and riichi sticks are not counted.
-- With several yakuman at once, ``points`` caps at one yakuman (no stacking).
+- Kazoe yakuman (han counting up to 13) is scored as a single yakuman; real
+  yakuman stack and are multiplied by their count.
 """
 
 from __future__ import annotations
@@ -203,6 +204,119 @@ def _split_open_melds(melds: list[str] | None) -> list[tuple[str, int]]:
     return groups
 
 
+# ----------------------------------------------------------- 听牌形状 / wait shape
+def _to_array(counts: Counter) -> list[int]:
+    """牌名计数 -> 34 长度数组（_decompose 要的格式）。
+
+    Tile-name counts -> a 34-slot array (the shape _decompose expects).
+    """
+    arr = [0] * 34
+    for key, n in counts.items():
+        # 键可能是牌索引（Counter 直接数 int）也可能是牌名 / keys may be indices or names
+        idx = key if isinstance(key, int) else tile_index(key)
+        if idx is not None and 0 <= idx < 34:
+            arr[idx] += n
+    return arr
+
+
+def _shape_from_group(kind: str, start: int, win: int) -> str | None:
+    """「和牌张 win 补完这组面子」属于哪种形状。
+
+    Classify the wait shape when ``win`` completes this set.
+
+    顺子里看位置：中间张是嵌张；两端要看剩下的两张牌——剩 8,9 或 1,2 是边张，
+    否则是两面。刻子则说明手牌本来有一对（来一张成刻），是双碰。
+
+    In a run the position decides: the middle tile is a closed wait; at either end
+    the two remaining tiles decide it — 8,9 or 1,2 is an edge wait, otherwise it is
+    two-sided. A triplet means the hand already held a pair, so it is a dual pair.
+    """
+    if kind == "run":
+        rank = start % 9 + 1
+        offset = win - start
+        if offset == 1:
+            return "kanchan"
+        if offset == 0:
+            return "penchan" if rank == 7 else "ryanmen"
+        if offset == 2:
+            return "penchan" if rank == 1 else "ryanmen"
+        return None
+    if kind in ("triplet", "kong"):
+        return "shanpon"
+    return None
+
+
+def wait_shapes(
+    hand: list[str],
+    winning_tile: str | None = None,
+    melds: list[str] | None = None,
+    *,
+    closed: bool = True,
+) -> set[str]:
+    """算出这手牌「可能是哪几种听牌形状」。
+
+    Every wait shape this hand could have.
+
+    单帧画面看不出和的是哪张牌。给 ``winning_tile`` 就是精确判定；不给则把所有
+    可能的和牌张都算一遍，返回全集——调用方据此区分「确定是两面」和「说不准」。
+
+    做法是把**完整的一手牌**拆成面子 + 雀头，再看和牌张落在哪一组里：
+    雀头 = 单骑，刻子 = 双碰，顺子按位置分成两面 / 嵌张 / 边张。
+
+    One frame cannot tell which tile won. With ``winning_tile`` the result is exact;
+    without it every possible winning tile is tried and the full set is returned, so
+    the caller can tell "definitely two-sided" from "cannot tell".
+
+    The **complete hand** is decomposed into sets plus a pair and the winning tile
+    is located: pair = pair wait, triplet = dual pair, run = two-sided / closed /
+    edge depending on its position.
+    """
+    tiles = _all_tiles(hand, melds)
+    # 只有 3n+2 张才能和牌；13 张听牌态判断不了
+    # only 3n+2 tiles can win; a 13-tile tenpai hand cannot be judged
+    if not tiles or len(tiles) % 3 != 2:
+        return set()
+
+    open_groups = _split_open_melds(melds)
+    need = 4 - len(open_groups)
+    counts = Counter(tiles)
+
+    arr = _to_array(counts)
+    for kind, start in open_groups:
+        width = 4 if kind == "kong" else 3
+        for i in range(width):
+            arr[start + i] -= 1
+    if any(v < 0 for v in arr):
+        return set()
+
+    decomps = _decompose(arr, need)
+    if not decomps:
+        return set()
+
+    if winning_tile is not None:
+        idx = tile_index(winning_tile)
+        candidates = [idx] if idx is not None else []
+    else:
+        candidates = [i for i in range(34) if arr[i] > 0]
+
+    shapes: set[str] = set()
+    for win in candidates:
+        if win < 0:
+            continue
+        for parsed, pair in decomps:
+            if pair == win:
+                shapes.add("tanki")
+            for kind, start in list(parsed) + list(open_groups):
+                if kind == "kong":
+                    continue          # 杠不可能是和牌张补出来的
+                width = 3
+                if start <= win < start + width:
+                    shape = _shape_from_group(kind, start, win)
+                    if shape:
+                        shapes.add(shape)
+    return shapes
+
+
 def _decompose(counts: list[int], need_melds: int) -> list[tuple[list[tuple[str, int]], int]]:
     """枚举「need_melds 组面子 + 1 个雀头」的所有拆法。
 
@@ -253,6 +367,16 @@ def _decompose(counts: list[int], need_melds: int) -> list[tuple[list[tuple[str,
         if need == 0:
             return
 
+        # 杠：4 张相同也要能拆出来，否则带暗杠的手牌一张都拆不开
+        # kong: four identical must also decompose, otherwise any hand with a
+        # concealed kan fails to split at all
+        if counts[i] == 4:
+            counts[i] -= 4
+            melds.append(("kong", i))
+            walk(i, need - 1, pair)
+            melds.pop()
+            counts[i] += 4
+
         # 刻子 / triplet
         if counts[i] >= 3:
             counts[i] -= 3
@@ -300,6 +424,8 @@ def _parse_yaku(
     ippatsu: bool,
     round_wind: str | None,
     seat_wind: str | None,
+    wait_shapes: set[str] | None = None,
+    wait_known: bool = False,
 ) -> list[str]:
     """按一种具体的拆法判断成立哪些役，返回役 id 列表。
 
@@ -419,10 +545,25 @@ def _parse_yaku(
     if seat_wind in WIND_NAMES and counts.get(_honor_index(seat_wind), 0) >= 3:
         add("yakuhai_seat")
 
-    # ---- 平和：四组顺子 + 非役牌雀头 / pinfu: four runs plus a non-yakuhai pair
-    # （看不到「和牌是哪张」，所以按这个近似判；可能高估，已在模块文档说明）
-    # (the winning tile is invisible, so this is approximate and may overcount; see the module notes)
-    if closed and total_melds == 4 and len(runs) == 4:
+    # ---- 平和：四组顺子 + 非役牌雀头 + **两面听** / pinfu: four runs, non-yakuhai pair, two-sided wait
+    # 听牌形状能确定时必须真的是两面；确定不了才退回近似（并标记 wait_known=False）。
+    # When the shape is known it must really be two-sided; only an unknown shape
+    # falls back to the approximation, and ``wait_known`` says so.
+    shapes = wait_shapes or set()
+    if wait_known:
+        # 知道和的是哪张：形状就是确定的，两面才给平和
+        # the winning tile is known, so the shape is exact: only two-sided counts
+        pinfu_wait_ok = "ryanmen" in shapes
+    else:
+        # 不知道和牌张时形状不确定。这里**沿用近似**（四组顺子 + 非役牌雀头），
+        # 并在结果里用 wait_known=False 标明；否则界面上再也判不出平和。
+        # 调用方想精确就传 winning_tile（从事件流拿「你摸到/荣和的那张」）。
+        # Without the winning tile the shape is unknown. The approximation is kept
+        # and flagged via wait_known=False; otherwise the UI would never show pinfu.
+        # Pass winning_tile (from the event stream) for an exact result.
+        pinfu_wait_ok = True
+
+    if closed and total_melds == 4 and len(runs) == 4 and pinfu_wait_ok:
         pair_dragon = 31 <= pair <= 33
         pair_wind = _HONOR_ORDER[pair - 27] if 27 <= pair <= 30 else None
         if pair_wind is None:
@@ -470,6 +611,7 @@ def detect_yaku(
     ippatsu: bool = False,
     round_wind: str | None = None,
     seat_wind: str | None = None,
+    winning_tile: str | None = None,
 ) -> dict:
     """判断和牌时成立了哪些役。
 
@@ -488,6 +630,12 @@ def detect_yaku(
     A hand can have several decompositions; every one is scored and the
     **highest-han** one wins (the standard riichi rule). Round/seat wind yaku are
     only judged when ``round_wind`` / ``seat_wind`` are given.
+
+    给了 ``winning_tile``（和的是哪张）就能精确判听牌形状，平和不再是近似；
+    没给则退回近似，并在结果里标 ``wait_known=False``。
+
+    Passing ``winning_tile`` makes the wait shape exact, so pinfu is no longer an
+    approximation. Without it the approximation stays and ``wait_known`` is False.
     """
     tiles = _all_tiles(hand, melds)
     if not tiles:
@@ -520,6 +668,8 @@ def detect_yaku(
             if 0 <= u < 34 and base_counts[u] > 0:
                 base_counts[u] -= 1
 
+    shapes = wait_shapes(hand, winning_tile, melds, closed=closed)
+
     if need_melds >= 0 and all(c >= 0 for c in base_counts):
         for parsed_melds, pair in _decompose(base_counts, need_melds):
             all_melds = list(open_groups) + list(parsed_melds)
@@ -536,6 +686,8 @@ def detect_yaku(
                     ippatsu=ippatsu,
                     round_wind=round_wind,
                     seat_wind=seat_wind,
+                    wait_shapes=shapes,
+                    wait_known=winning_tile is not None,
                 )
             )
 
@@ -563,19 +715,37 @@ def detect_yaku(
         for y in best
     ]
     yaku_list.sort(key=lambda x: -x["han"])
-    return {"yaku": yaku_list, "han": han, "closed": closed}
+    # 役满个数：番数为 13 的役各算一个，点和时按「役满 × 个数」封顶
+    # yakuman count: every yaku worth 13 han counts as one; scoring multiplies
+    yakuman = sum(1 for y in best if (YAKU[y][2] if closed else YAKU[y][3]) == 13)
+    return {
+        "yaku": yaku_list,
+        "han": han,
+        "closed": closed,
+        "yakuman": yakuman,
+        "wait_shapes": sorted(shapes),
+        "wait_known": winning_tile is not None,
+    }
 
 
 # --------------------------------------------------------------------- 符数 / fu scoring
-def _triplet_fu(index: int, *, concealed: bool) -> int:
-    """刻子/杠的符数（杠按刻子算，见模块文档的简化说明）。
+def _triplet_fu(index: int, *, concealed: bool, kong: bool = False) -> int:
+    """刻子 / 杠的符数。
 
-    Fu for a triplet or kan (kans count as triplets; see the module notes).
+    杠是刻子的 4 倍：明杠 中张 8 / 幺九 16，暗杠 中张 16 / 幺九 32。
+    加杠按明杠算（和实际规则一致）。
+
+    Fu for a triplet or kan.
+
+    A kan is four times a triplet: open 8 (simple) / 16 (terminal or honor),
+    concealed 16 / 32. An added kan scores as an open kan, matching the rules.
     """
     simple = not _is_terminal(index)
     if concealed:
-        return 4 if simple else 8
-    return 2 if simple else 4
+        value = 4 if simple else 8
+    else:
+        value = 2 if simple else 4
+    return value * 4 if kong else value
 
 
 def fu(
@@ -637,15 +807,23 @@ def fu(
         parsed, _pair = max(
             decomps,
             key=lambda d: sum(
-                _triplet_fu(start, concealed=True) for kind, start in d[0] if kind != "run"
+                _triplet_fu(start, concealed=True, kong=(kind == "kong"))
+                for kind, start in d[0]
+                if kind != "run"
             ),
         )
         for kind, start in parsed:
             if kind != "run":
-                base += _triplet_fu(start, concealed=True)
-        for kind, start in open_groups:
-            if kind != "run":
-                base += _triplet_fu(start, concealed=False)
+                base += _triplet_fu(start, concealed=True, kong=(kind == "kong"))
+
+    # 副露（含杠）的符数必须无条件加上：以前它写在「拆得开」的分支里，
+    # 手牌拆不出标准型时（例如只传了副露）明杠的 8/16 符会被整段吞掉。
+    # Fu from open melds (kans included) must be added unconditionally: it used to
+    # sit inside the "decomposes" branch, so an undecomposable hand silently lost
+    # the 8/16 fu of its open kan.
+    for kind, start in open_groups:
+        if kind != "run":
+            base += _triplet_fu(start, concealed=False, kong=(kind == "kong"))
 
     if pair_is_yakuhai:
         base += 2
@@ -656,12 +834,27 @@ def fu(
 
 
 # --------------------------------------------------------------------- 点数 / points
-def points(han: int, fu_count: int, *, dealer: bool = False, tsumo: bool = False) -> int:
+def points(
+    han: int,
+    fu_count: int,
+    *,
+    dealer: bool = False,
+    tsumo: bool = False,
+    yakuman: int = 0,
+) -> int:
     """番 + 符 → 点数（只算总和，不含本场/立直棒）。
 
     返回的是**这一手牌全场的支付总额**：闲家荣和 base×4、闲家自摸 base×4
     （庄家 2 份 + 两个闲家各 1 份）、庄家 base×6。结果向上取整到 100 点，
     和实际记分一致（30 符 1 番闲家荣和是 1000，不是 960）。
+
+    ``yakuman`` 是**同时成立的役满个数**：传 2 表示双倍役满。以前按单次役满封顶，
+    大四喜 + 四暗刻这种会被少算一半。只有「累计役满」（数え役满，番数凑够 13）
+    才按单个算——那和真实规则一致。
+
+    ``yakuman`` is the **number of yakuman at once** (2 means double). The old code
+    capped at one, so e.g. Daisuushii plus Suuankou was scored at half. Only kazoe
+    yakuman (han counting up to 13) stays single, which matches the real rules.
 
     Han + fu -> points (total only; no honba or riichi sticks).
 
@@ -673,8 +866,10 @@ def points(han: int, fu_count: int, *, dealer: bool = False, tsumo: bool = False
     if han <= 0:
         return 0
 
-    if han >= 13:
-        base = 8000  # 累计役满 / kazoe yakuman
+    if yakuman > 0:
+        base = 8000 * yakuman  # 役满叠加 / yakuman stacks
+    elif han >= 13:
+        base = 8000  # 累计役满按单个算 / kazoe yakuman counts as one
     elif han >= 11:
         base = 6000
     elif han >= 8:
@@ -714,10 +909,16 @@ def analyze_hand(
     dealer: bool = False,
     round_wind: str | None = None,
     seat_wind: str | None = None,
+    winning_tile: str | None = None,
 ) -> dict:
     """一站式：役 + 番 + 符 + 点数估算。
 
+    给了 ``winning_tile`` 就用精确的听牌形状算平和与符数；不给则退回近似。
+
     One-stop: yaku + han + fu + a point estimate.
+
+    With ``winning_tile`` the exact wait shape is used for pinfu and fu; without it
+    the approximation stays.
     """
     info = detect_yaku(
         hand,
@@ -728,14 +929,27 @@ def analyze_hand(
         ippatsu=ippatsu,
         round_wind=round_wind,
         seat_wind=seat_wind,
+        winning_tile=winning_tile,
     )
-    fu_count = fu(hand, melds, closed=closed, tsumo=tsumo)
-    total = points(info["han"], fu_count, dealer=dealer, tsumo=tsumo) if info["han"] else 0
+    # 形状唯一时才能给符数加「嵌张/边张/单骑 +2」；多种可能时不加，宁可少算
+    # fu only gets the wait bonus when the shape is unique; otherwise it is left out
+    shapes = info.get("wait_shapes") or []
+    wait_type = shapes[0] if len(shapes) == 1 else "ryanmen"
+    fu_count = fu(hand, melds, closed=closed, tsumo=tsumo, wait_type=wait_type)
+    total = (
+        points(info["han"], fu_count, dealer=dealer, tsumo=tsumo,
+               yakuman=info.get("yakuman", 0))
+        if info["han"]
+        else 0
+    )
     return {
         "yaku": info["yaku"],
         "han": info["han"],
         "fu": fu_count,
         "points": total,
+        "yakuman": info.get("yakuman", 0),
+        "wait_shapes": info.get("wait_shapes", []),
+        "wait_known": info.get("wait_known", False),
         "closed": closed,
     }
 

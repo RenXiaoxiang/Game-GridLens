@@ -125,55 +125,6 @@ HAND_BASE = {
 }
 
 
-def best_plays(hand: list[str], n: int = 5, max_cards: int = 5) -> list[dict]:
-    """枚举可以打出去的组合，按牌型强弱排序。
-
-    手牌最多 8 张，选 1~5 张的组合总量不到 220 种，直接穷举。
-    同一种牌型只保留最强的一手，让建议看起来多样而不是一堆重复。
-
-    Enumerate the combinations worth playing, strongest hand type first.
-
-    A hand holds at most 8 cards, so there are fewer than 220 combinations of 1-5
-    cards; brute force is fine. Only the best play per hand type is kept, so the
-    advice looks varied instead of repeating itself.
-    """
-    from itertools import combinations
-
-    cards = [c for c in hand if parse(c) is not None]
-    if not cards:
-        return []
-
-    scored: list[dict] = []
-    for size in range(1, min(max_cards, len(cards)) + 1):
-        for combo in combinations(cards, size):
-            result = evaluate(list(combo))
-            scored.append(
-                {
-                    "cards": list(combo),
-                    "hand": result["name"],
-                    "base": HAND_BASE.get(result["name"], 0),
-                    "count": size,
-                    "flush": result["flush"],
-                    "straight": result["straight"],
-                }
-            )
-
-    # 牌型强 > 张数多 > 组合顺序靠前 / stronger hand > more cards > earlier combination
-    scored.sort(key=lambda x: (-x["base"], -x["count"]))
-
-    out: list[dict] = []
-    seen: set[str] = set()
-    for item in scored:
-        if item["hand"] in seen:
-            continue
-        seen.add(item["hand"])
-        item["rank"] = len(out) + 1
-        item["note"] = _play_note(item)
-        out.append(item)
-        if len(out) >= n:
-            break
-    return out
-
 
 def _play_note(item: dict) -> str:
     hand = item["hand"]

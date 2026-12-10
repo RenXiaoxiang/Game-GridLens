@@ -39,6 +39,7 @@ page into :data:`WEIGHT_SHA256` (empty skips the digest check).
 
 from __future__ import annotations
 
+import logging
 import gzip
 import hashlib
 import urllib.error
@@ -46,6 +47,8 @@ import urllib.request
 from pathlib import Path
 
 from .settings import MODELS_DIR
+
+logger = logging.getLogger(__name__)
 
 # 官方权重（96 个 block 的经典网络，棋力与体积平衡）
 # the classic 96-block network: a good balance of strength and file size
@@ -180,8 +183,8 @@ def _download_one(
                     if progress is not None:
                         try:
                             progress(downloaded, total)
-                        except Exception:
-                            pass
+                        except Exception as exc:
+                            logger.debug("调用方的进度回调抛异常，忽略: %s", exc)
 
         # ---- 校验。任何一项不过都删掉 .part，绝不 replace 成正式文件
         # ---- verify: any failed check drops the .part file, which is never
@@ -234,8 +237,8 @@ def download(progress=None, log=None) -> tuple[bool, str]:
         if log is not None:
             try:
                 log(f"[{index}/{len(SOURCES)}] 从 {host} 下载…")
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.debug("调用方的日志回调抛异常，忽略: %s", exc)
 
         ok, reason = _download_one(url, dest, progress, WEIGHT_SHA256)
         if ok:
@@ -246,16 +249,10 @@ def download(progress=None, log=None) -> tuple[bool, str]:
         if log is not None:
             try:
                 log(f"{host} 失败（{reason}），换下一个源")
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.debug("调用方的日志回调抛异常，忽略: %s", exc)
 
     detail = "；".join(reasons) if reasons else "没有可用源"
     return False, f"所有源都失败（{detail}），请检查网络或手动下载放到 models/shared/"
 
 
-def ensure_weights(log=None) -> tuple[bool, str]:
-    """确保有权重；没有就下。给「一键安装」用。
-
-    Make sure the weight exists, downloading it if needed; used by one-click install.
-    """
-    return download(log=log)

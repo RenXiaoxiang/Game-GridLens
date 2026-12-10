@@ -109,25 +109,4 @@ class GameState:
         return data
 
 
-def box_center(box: tuple[int, int, int, int]) -> tuple[int, int]:
-    """取矩形框 (x, y, w, h) 的中心点。
 
-    Return the center point of an (x, y, w, h) box.
-    """
-    x, y, w, h = box
-    return x + w // 2, y + h // 2
-
-
-def iou(a: tuple[int, int, int, int], b: tuple[int, int, int, int]) -> float:
-    """两个 (x, y, w, h) 框的交并比，用于去重。
-
-    Intersection-over-union of two (x, y, w, h) boxes, used for deduplication.
-    """
-    ax, ay, aw, ah = a
-    bx, by, bw, bh = b
-    x1, y1 = max(ax, bx), max(ay, by)
-    x2, y2 = min(ax + aw, bx + bw), min(ay + ah, by + bh)
-    if x2 <= x1 or y2 <= y1:
-        return 0.0
-    inter = (x2 - x1) * (y2 - y1)
-    return inter / float(aw * ah + bw * bh - inter)

@@ -10,6 +10,7 @@ care where the frames come from.
 
 from __future__ import annotations
 
+import logging
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -19,6 +20,8 @@ import cv2
 import numpy as np
 
 from .capture import Grabber
+
+logger = logging.getLogger(__name__)
 
 _IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".bmp", ".webp"}
 
@@ -116,7 +119,8 @@ class WindowSource(FrameSource):
 
         Release the screen handle.
         """
-        self.grabber.close()
+        if getattr(self, "grabber", None) is not None:
+            self.grabber.close()
 
 
 class VideoSource(FrameSource):
@@ -152,6 +156,9 @@ class VideoSource(FrameSource):
         Yield sampled frames by stride (decoding is still frame by frame, see the
         class doc).
         """
+        if self.cap is None:
+            logger.warning("视频已关闭，不再产出帧: %s", self.path.name)
+            return
         index = 0
         emitted = 0
         while True:
@@ -204,11 +211,20 @@ class ImageDirSource(FrameSource):
 
         Yield images in file-name order.
         """
-        for i, path in enumerate(self.files[: self.max_frames] if self.max_frames else self.files):
+        files = (
+            self.files[: self.max_frames]
+            if self.max_frames is not None
+            else self.files
+        )
+        broken = 0
+        for i, path in enumerate(files):
             img = cv2.imread(str(path))
             if img is None:
+                broken += 1
                 continue
             yield FramePacket(i, img, float(i), str(path))
+        if broken:
+            logger.warning("%s 里有 %d 张图读不出来，已跳过", self.directory.name, broken)
 
 
 class StaticSource(FrameSource):

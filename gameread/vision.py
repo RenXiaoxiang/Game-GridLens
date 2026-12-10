@@ -9,7 +9,6 @@ under games/.
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import cv2
@@ -92,18 +91,6 @@ def resize(img: np.ndarray, size: tuple[int, int]) -> np.ndarray:
     return cv2.resize(img, (w, h), interpolation=interp)
 
 
-def normalize_brightness(img: np.ndarray) -> np.ndarray:
-    """把亮度拉到统一范围，抵消不同游戏主题/光照差异。
-
-    Stretch brightness to a common range to cancel theme and lighting differences.
-    """
-    gray = to_gray(img).astype(np.float32)
-    lo, hi = np.percentile(gray, 2), np.percentile(gray, 98)
-    if hi - lo < 1e-3:
-        return img.copy()
-    out = (img.astype(np.float32) - lo) * (255.0 / (hi - lo))
-    return np.clip(out, 0, 255).astype(np.uint8)
-
 
 # ----------------------------------------------------------------- 透视校正 / perspective
 def warp_quad(
@@ -129,16 +116,6 @@ def warp_quad(
     warped = cv2.warpPerspective(img, matrix, (int(out_w), int(out_h)))
     return warped, matrix
 
-
-def apply_matrix(point: tuple[float, float], matrix: np.ndarray) -> tuple[float, float]:
-    """用 3x3 透视矩阵把一个点映射过去（含齐次坐标归一化）。
-
-    Map a point through a 3x3 perspective matrix, normalizing homogeneous coordinates.
-    """
-    vec = np.array([point[0], point[1], 1.0], dtype=np.float64)
-    out = matrix @ vec
-    out /= out[2] if abs(out[2]) > EPS else 1.0
-    return float(out[0]), float(out[1])
 
 
 def expand_quad(quad, expand: float) -> np.ndarray:
@@ -295,14 +272,6 @@ def sample_grid(
     return patches, pw, ph
 
 
-# ----------------------------------------------------------------- 颜色特征 / color features
-def mean_color(patch: np.ndarray) -> np.ndarray:
-    """一块图像的平均颜色（BGR，0~255 浮点）。
-
-    Mean color of a patch as float BGR in 0~255.
-    """
-    return patch.reshape(-1, patch.shape[-1]).mean(axis=0)
-
 
 def _to_bgr8(value: np.ndarray) -> np.ndarray:
     """把任意数值的颜色向量收敛成 cv2 认的 BGR uint8 形状 ``(1, 1, 3)``。
@@ -340,39 +309,6 @@ def color_distance(a: np.ndarray, b: np.ndarray) -> float:
         np.linalg.norm(aa.astype(np.float32).ravel() - bb.astype(np.float32).ravel())
     )
 
-
-def kmeans1d(values: np.ndarray, k: int = 3, iters: int = 30) -> tuple[np.ndarray, np.ndarray]:
-    """一维 KMeans，用于把亮度自动分成"黑/空/白"之类。返回 (聚类中心, 标签)。
-
-    1-D KMeans, e.g. to split brightness into black/empty/white. Returns
-    (centers, labels).
-    """
-    x = np.asarray(values, dtype=np.float32).ravel()
-    if len(x) == 0:
-        return np.zeros(0, np.float32), np.zeros(0, np.int32)
-    if len(x) < k:
-        order = np.argsort(x)
-        centers = np.zeros(k, np.float32)
-        centers[: len(x)] = x[order]
-        centers[len(x):] = x[order][-1]
-        labels = np.zeros(len(x), np.int32)
-        for i, idx in enumerate(order):
-            labels[idx] = i
-        return centers, labels
-    centers = np.linspace(x.min(), x.max(), k).astype(np.float32)
-    labels = np.zeros(len(x), np.int32)
-    for _ in range(iters):
-        dist = np.abs(x[:, None] - centers[None, :])
-        labels = dist.argmin(axis=1)
-        new = centers.copy()
-        for i in range(k):
-            sel = x[labels == i]
-            if len(sel):
-                new[i] = sel.mean()
-        if np.allclose(new, centers, atol=1e-4):
-            break
-        centers = new
-    return centers, labels
 
 
 # --------------------------------------------------------------- 模板匹配 / template matching
@@ -492,17 +428,6 @@ def quadrilateral_area(quad: np.ndarray) -> float:
     return float(abs(cv2.contourArea(pts)))
 
 
-def is_sane_quad(quad, min_area: float = 1000.0) -> bool:
-    """四边形是否合理：正好 4 个点且面积不小于 ``min_area``。
-
-    Whether the quad is sane: exactly 4 points and an area of at least
-    ``min_area``.
-    """
-    pts = np.asarray(quad, dtype=np.float32).reshape(-1, 2)
-    if pts.shape != (4, 2):
-        return False
-    return quadrilateral_area(pts) >= min_area
-
 
 def find_rect_contours(
     img: np.ndarray, min_area_ratio: float = 0.0005, max_ratio: float = 0.9
@@ -531,12 +456,3 @@ def find_rect_contours(
     return boxes
 
 
-def save_json(data, path: str | Path) -> None:
-    """把数据写成 UTF-8 JSON（父目录自动创建）。
-
-    Write data as UTF-8 JSON, creating parent directories as needed.
-    """
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "w", encoding="utf-8") as fh:
-        json.dump(data, fh, ensure_ascii=False, indent=2)
