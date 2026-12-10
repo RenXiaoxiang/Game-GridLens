@@ -11,6 +11,7 @@
 
 import sys
 import traceback
+from datetime import datetime
 
 # 控制台默认是 GBK，输出对勾、日文等字符会崩，统一成 UTF-8
 for _stream in (sys.stdout, sys.stderr):
@@ -22,12 +23,26 @@ for _stream in (sys.stdout, sys.stderr):
 
 
 def _log_crash() -> None:
-    """打包成 exe 后没有控制台，异常写进同目录的 error.log 便于排查。"""
+    """打包成 exe 后没有控制台，异常写进同目录的 error.log 便于排查。
+
+    用追加而不是覆盖：用户连续崩几次时，能看到是不是同一个地方出的问题。
+    """
     try:
         from pathlib import Path
 
         target = Path(sys.argv[0]).resolve().parent / "error.log"
-        target.write_text(traceback.format_exc(), encoding="utf-8")
+        stamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        header = (
+            f"\n{'=' * 70}\n"
+            f"[{stamp}] 未捕获异常\n"
+            f"argv: {sys.argv}\n"
+            f"python: {sys.version.split()[0]}  平台: {sys.platform}\n"
+            f"{'=' * 70}\n"
+        )
+        with open(target, "a", encoding="utf-8") as fh:
+            fh.write(header)
+            fh.write(traceback.format_exc())
+            fh.write("\n")
     except Exception:
         pass
 
@@ -40,8 +55,13 @@ def _run() -> int:
         print(format_report(check_environment()))
         return 0
 
-    # 双击 exe 时 argv 只有程序本身，默认进界面
+    # 界面模式也把日志接上：警告写 stderr（打包版本有 error.log 兜底）
     if "--gui" in sys.argv or len(sys.argv) == 1:
+        import logging
+
+        from gameread.utils import setup_logging
+
+        setup_logging(level=logging.WARNING)
         from gameread.gui import main as gui_main
 
         return gui_main()

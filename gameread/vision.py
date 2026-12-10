@@ -26,22 +26,36 @@ def to_hsv(img: np.ndarray) -> np.ndarray:
 
 
 def crop(img: np.ndarray, box: tuple[int, int, int, int]) -> np.ndarray:
-    """(x, y, w, h) 安全裁剪，越界用边缘像素补齐，**返回尺寸永远等于 (h, w)**。"""
+    """(x, y, w, h) 安全裁剪，越界用边缘像素补齐，**返回尺寸永远等于 (h, w)**。
+
+    注意实现细节：以前是先把**整张图** copyMakeBorder 一圈再切，边缘格每次越界
+    都要复制一整帧（1024×1024 时单次要几毫秒，361 个格点就是几秒）。现在只对
+    真正越界的那条边做补齐，图内的情况直接返回切片视图，结果完全等价。
+    """
     x, y, w, h = [int(v) for v in box]
     w, h = max(1, w), max(1, h)
     img_h, img_w = img.shape[:2]
+
+    sx0, sx1 = max(0, x), min(img_w, x + w)
+    sy0, sy1 = max(0, y), min(img_h, y + h)
+
+    # 整个框都在图外：按 clamp 索引取，等价于 BORDER_REPLICATE
+    if sx0 >= sx1 or sy0 >= sy1:
+        yi = np.clip(np.arange(y, y + h), 0, img_h - 1)
+        xi = np.clip(np.arange(x, x + w), 0, img_w - 1)
+        return img[yi][:, xi]
+
+    out = img[sy0:sy1, sx0:sx1]
 
     pad_left = max(0, -x)
     pad_top = max(0, -y)
     pad_right = max(0, x + w - img_w)
     pad_bottom = max(0, y + h - img_h)
     if pad_left or pad_top or pad_right or pad_bottom:
-        img = cv2.copyMakeBorder(
-            img, pad_top, pad_bottom, pad_left, pad_right, cv2.BORDER_REPLICATE
+        out = cv2.copyMakeBorder(
+            out, pad_top, pad_bottom, pad_left, pad_right, cv2.BORDER_REPLICATE
         )
-        x += pad_left
-        y += pad_top
-    return img[y : y + h, x : x + w]
+    return out
 
 
 def resize(img: np.ndarray, size: tuple[int, int]) -> np.ndarray:
@@ -158,6 +172,48 @@ def cell_size_from_grid(xs: np.ndarray, ys: np.ndarray, scale: float = 0.8) -> t
     dx = float(np.median(np.diff(xs))) if len(xs) > 1 else 32.0
     dy = float(np.median(np.diff(ys))) if len(ys) > 1 else 32.0
     return max(2, int(dx * scale)), max(2, int(dy * scale))
+
+
+def sample_grid(
+    img: np.ndarray,
+    xs: np.ndarray,
+    ys: np.ndarray,
+    scale: float = 0.8,
+) -> tuple[np.ndarray, int, int]:
+    """按格点坐标批量取出每格周围的小块，堆成 ``(ny, nx, ph, pw, 3)``。
+
+    棋盘识别最内层的一步，所有棋盘类游戏都走这里。两种实现：
+
+    - 采样点全在图内（绝大多数情况）：逐行切横带再切格，纯视图拷贝，很快；
+    - 有格子越界：退回 :func:`crop` 逐个补边，保证边缘格和以前完全一致。
+
+    返回 ``(块堆, 块宽, 块高)``。
+    """
+    pw, ph = cell_size_from_grid(xs, ys, scale)
+    lefts = np.trunc(np.asarray(xs, dtype=np.float64) - pw / 2.0).astype(np.intp)
+    tops = np.trunc(np.asarray(ys, dtype=np.float64) - ph / 2.0).astype(np.intp)
+    height, width = img.shape[:2]
+
+    if (
+        lefts.size
+        and tops.size
+        and lefts.min() >= 0
+        and tops.min() >= 0
+        and lefts.max() + pw <= width
+        and tops.max() + ph <= height
+    ):
+        patches = np.empty((tops.size, lefts.size, ph, pw, 3), np.uint8)
+        for ri, top in enumerate(tops):
+            strip = img[top : top + ph]
+            for ci, left in enumerate(lefts):
+                patches[ri, ci] = strip[:, left : left + pw]
+        return patches, pw, ph
+
+    patches = np.zeros((tops.size, lefts.size, ph, pw, 3), np.uint8)
+    for ri in range(tops.size):
+        for ci in range(lefts.size):
+            patches[ri, ci] = crop(img, (int(lefts[ci]), int(tops[ri]), pw, ph))
+    return patches, pw, ph
 
 
 # ----------------------------------------------------------------- 颜色特征

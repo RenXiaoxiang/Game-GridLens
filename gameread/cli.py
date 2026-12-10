@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 import sys
 import time
 from pathlib import Path
@@ -15,6 +16,9 @@ from .config import load_config
 from .overlay import render, side_by_side
 from .sources import ImageDirSource, StaticSource, VideoSource, WindowSource, open_source
 from .timeline import Timeline
+from .utils import setup_logging
+
+logger = logging.getLogger(__name__)
 
 
 def _fix_stdout() -> None:
@@ -70,7 +74,28 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--loop", action="store_true", help="持续读取")
     p.add_argument("--fps", type=float, default=2.0, help="实时模式的目标帧率")
     p.add_argument("--show", action="store_true", help="实时预览窗口，按 q 退出")
+
+    # 诊断
+    p.add_argument(
+        "-v", "--verbose", action="count", default=0,
+        help="输出调试日志（-v 详细，-vv 更详细）",
+    )
+    p.add_argument("--log-file", help="把日志同时写到文件")
+    p.add_argument(
+        "--check-config", action="store_true",
+        help="只校验配置文件，不启动识别",
+    )
     return p
+
+
+def _setup_logging(verbose: int, log_file: str | None) -> None:
+    """按 -v 的个数选日志级别；不加 -v 时只在 WARNING 及以上输出。"""
+    level = logging.WARNING
+    if verbose >= 2:
+        level = logging.DEBUG
+    elif verbose == 1:
+        level = logging.INFO
+    setup_logging(level=level, log_file=log_file)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -80,6 +105,7 @@ def main(argv: list[str] | None = None) -> int:
     import gameread.games  # noqa: F401  触发适配器注册
 
     args = build_parser().parse_args(argv)
+    _setup_logging(args.verbose, args.log_file)
 
     if args.list_windows:
         for hwnd, title in list_windows():
@@ -98,16 +124,33 @@ def main(argv: list[str] | None = None) -> int:
     except FileNotFoundError as exc:
         print(f"配置错误: {exc}", file=sys.stderr)
         return 2
+    except json.JSONDecodeError as exc:
+        print(f"配置不是合法 JSON: {exc}", file=sys.stderr)
+        return 2
     if args.window:
         cfg["window"] = args.window
     if args.region:
         cfg["region"] = list(args.region)
+
+    # --check-config：只体检配置，不真的去截图
+    if args.check_config:
+        from .config_schema import format_errors, validate_config
+
+        ok, errors = validate_config(cfg, args.game)
+        if ok:
+            print(f"{args.game}: 配置校验通过")
+            return 0
+        print(f"{args.game}: 配置有 {len(errors)} 处问题", file=sys.stderr)
+        print(format_errors(errors), file=sys.stderr)
+        return 2
 
     try:
         game = adapter_mod.create(args.game, cfg)
     except KeyError as exc:
         print(str(exc), file=sys.stderr)
         return 2
+    # 配置可疑时不阻止运行（adapter 已经用 WARNING 写进日志了），
+    # 先提示一句，免得用户以为警告是针对别的游戏。
 
     # 输入源
     try:

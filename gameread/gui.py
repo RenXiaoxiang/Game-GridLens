@@ -722,7 +722,10 @@ class GameReaderApp:
 
         if game in BOARD_SHAPES:
             det_rows, det_cols = DETECT_SHAPES.get(game, BOARD_SHAPES[game])
-            quad = detect_board_quad(frame, det_rows, det_cols)
+            # 自动定位的参数允许在 configs/<游戏>.json 的 "detect" 块里微调
+            quad = detect_board_quad(
+                frame, det_rows, det_cols, tuning=self.config.get("detect")
+            )
             detect_ms = (time.time() - t1) * 1000.0
             source = "自动定位"
             if quad is None:

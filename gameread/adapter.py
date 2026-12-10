@@ -6,12 +6,16 @@
 from __future__ import annotations
 
 import copy
+import logging
 from typing import Any
 
 import numpy as np
 
 from .config import TEMPLATE_DIR
 from .schema import GameState
+from .utils import deep_merge
+
+logger = logging.getLogger(__name__)
 
 _REGISTRY: dict[str, type["GameAdapter"]] = {}
 
@@ -73,8 +77,26 @@ class GameAdapter:
     default_config: dict[str, Any] = {}
 
     def __init__(self, config: dict | None = None):
-        self.config = _deep_merge(copy.deepcopy(self.default_config), config or {})
+        self.config = deep_merge(copy.deepcopy(self.default_config), config or {})
         self.template_dir = self._template_dir()
+        #: 配置校验发现的问题（不抛异常，只记录，避免一个笔误就让程序起不来）
+        self.config_errors: list[str] = self._validate_config()
+
+    def _validate_config(self) -> list[str]:
+        """按模式校验合并后的配置，问题写进日志并留给上层展示。"""
+        try:
+            from .config_schema import validate_config
+        except ImportError:  # pragma: no cover - 循环导入时的兜底
+            return []
+        ok, errors = validate_config(self.config, self.name)
+        if not ok:
+            logger.warning(
+                "%s 的配置有 %d 处可疑：\n%s",
+                self.name,
+                len(errors),
+                "\n".join(f"  - {e}" for e in errors),
+            )
+        return errors
 
     def _template_dir(self):
         sub = self.config.get("templates", self.name)
@@ -91,13 +113,3 @@ class GameAdapter:
     def _state(self, frame: np.ndarray) -> GameState:
         h, w = frame.shape[:2]
         return GameState(game=self.name, frame_size=(w, h))
-
-
-def _deep_merge(base: dict, override: dict) -> dict:
-    out = dict(base)
-    for key, value in override.items():
-        if isinstance(value, dict) and isinstance(out.get(key), dict):
-            out[key] = _deep_merge(out[key], value)
-        else:
-            out[key] = value
-    return out

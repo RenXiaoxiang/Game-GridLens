@@ -32,3 +32,6 @@ models/*
 # 运行时崩溃日志（含本机绝对路径）
 error.log
 *.log
+
+# KataGo 运行时日志（含本机绝对路径与显卡型号，绝不能提交）
+gtp_logs/

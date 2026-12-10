@@ -320,7 +320,13 @@ def _detect_once(
             )
         )
 
+    # ---- 候选来源：霍夫拟合出来的框 + 轮廓法找出来的框
     contour_quads = _contour_quads(img, min_area_ratio, max_candidates)
+    # 霍夫线和轮廓都没结果时，才动用更重的自适应阈值回退（开销明显更大）
+    if not hough_quads and not contour_quads:
+        contour_quads = detect_board_with_contours(
+            img, rows, cols, min_area_ratio, max_candidates
+        )
 
     def pick(quads: list[np.ndarray], mode: str) -> np.ndarray | None:
         best: tuple[tuple[float, float], np.ndarray] | None = None
@@ -361,20 +367,63 @@ def _detect_once(
     return [[float(x) / sw, float(y) / sh] for x, y in clipped]
 
 
+#: 自动定位的可调参数与默认值。配置里写 ``"detect": {...}`` 就能逐项覆盖，
+#: 用于「棋盘太暗/太小/画面里有别的大矩形干扰」这类默认值不合适的场景。
+DETECT_DEFAULTS: dict[str, object] = {
+    #: 候选棋盘至少要占全画面的比例（越小越敢在角落里找）
+    "min_area_ratio": 0.04,
+    #: 轮廓法最多保留几个候选
+    "max_candidates": 6,
+    #: 依次尝试的放大倍率（放大后线变粗，霍夫更容易检出）
+    "zooms": (1.0, 1.8),
+}
+
+
+def resolve_detect_tuning(tuning: dict | None = None, **overrides) -> dict:
+    """合并默认值、配置覆盖和显式参数，顺便把类型收拾干净。
+
+    优先级：显式参数 > ``tuning`` 字典 > 默认值。配置来自 JSON，所以
+    ``zooms`` 会是 list、数字可能是 int，这里统一成计算要用 tuple/float。
+    """
+    out = dict(DETECT_DEFAULTS)
+    for source in (tuning or {}, overrides):
+        for key, value in source.items():
+            if value is not None:
+                out[key] = value
+
+    out["min_area_ratio"] = float(out["min_area_ratio"])
+    out["max_candidates"] = max(1, int(out["max_candidates"]))
+    zooms = out["zooms"]
+    if isinstance(zooms, (int, float)):
+        zooms = [zooms]
+    out["zooms"] = tuple(float(z) for z in zooms if float(z) > 0) or (1.0,)
+    return out
+
+
 def detect_board_quad(
     frame: np.ndarray,
     rows: int,
     cols: int,
-    min_area_ratio: float = 0.04,
-    max_candidates: int = 6,
-    zooms: tuple[float, ...] = (1.0, 1.8),
+    min_area_ratio: float | None = None,
+    max_candidates: int | None = None,
+    zooms: tuple[float, ...] | None = None,
+    tuning: dict | None = None,
 ) -> list[list[float]] | None:
     """在画面里找棋盘，返回归一化四角；找不到返回 None。
 
     棋盘在画面里可能很小（比如窗口化游戏只占一角），线细到 Canny 都抓不稳，
     所以按 1x、1.8x 两档尺度各试一次——放大后线变粗，霍夫更容易检出。
     归一化坐标和尺度无关，放大不影响返回值。
+
+    ``tuning`` 可以整体替换这些参数（见 :data:`DETECT_DEFAULTS`），
+    配置里写 ``"detect": {"zooms": [1.0, 2.0]}`` 即可生效。
     """
+    params = resolve_detect_tuning(
+        tuning, min_area_ratio=min_area_ratio, max_candidates=max_candidates, zooms=zooms
+    )
+    min_area_ratio = params["min_area_ratio"]
+    max_candidates = params["max_candidates"]
+
     h, w = frame.shape[:2]
     base_scale = min(1.0, 1200.0 / max(h, w))
     base = (
@@ -383,7 +432,7 @@ def detect_board_quad(
         else frame
     )
 
-    for zoom in zooms:
+    for zoom in params["zooms"]:
         if zoom == 1.0:
             work = base
         else:
@@ -404,3 +453,69 @@ def quad_to_pixels(quad, width: int, height: int) -> np.ndarray:
     if float(q.max()) <= 1.0 + 1e-6:
         q = q * np.array([width, height], dtype=np.float32)
     return q
+
+
+def detect_board_with_contours(
+    img: np.ndarray,
+    rows: int,
+    cols: int,
+    min_area_ratio: float = 0.04,
+    max_candidates: int = 6,
+) -> list[np.ndarray]:
+    """仅用轮廓法找棋盘候选（霍夫直线完全失败时的回退方案）。
+
+    和 ``_contour_quads`` 的区别：这里先做自适应阈值 + 形态学闭运算，把细线
+    连成整块，再按「拉正后数线数」筛选，能救回霍夫检不到线的低对比度棋盘。
+
+    返回像素坐标四边形列表（已按面积从大到小排序），找不到返回空列表。
+    刻意不在这里做最终决策——交给 ``_detect_once`` 的 ``pick`` 统一裁决，
+    免得回退路径用一套不同的判定标准。
+    """
+    h, w = img.shape[:2]
+    total = float(h * w)
+
+    gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+    gray = cv2.GaussianBlur(gray, (3, 3), 0)
+    thresh = cv2.adaptiveThreshold(
+        gray, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY_INV, 11, 2
+    )
+    kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (3, 3))
+    morph = cv2.morphologyEx(thresh, cv2.MORPH_CLOSE, kernel, iterations=1)
+
+    contours, _ = cv2.findContours(morph, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+
+    size = 480
+    found: list[tuple[float, float, np.ndarray]] = []
+    for contour in contours:
+        area = cv2.contourArea(contour)
+        if area < total * min_area_ratio or area > total * 0.95:
+            continue
+
+        peri = cv2.arcLength(contour, True)
+        approx = cv2.approxPolyDP(contour, 0.02 * peri, True)
+        if len(approx) == 4 and cv2.isContourConvex(approx):
+            quad = order_quad(approx.reshape(4, 2))
+        else:
+            quad = order_quad(cv2.boxPoints(cv2.minAreaRect(contour)))
+
+        quad = np.clip(quad, [0, 0], [w - 1, h - 1]).astype(np.float32)
+        if float(np.ptp(quad[:, 0])) < 30 or float(np.ptp(quad[:, 1])) < 30:
+            continue
+
+        # 粗筛：拉正后线数大致对得上，才值得往后面的严格校验送
+        try:
+            warped, _matrix, _margin = vision.warp_quad_expanded(
+                img, quad, size, size, expand=0.06
+            )
+        except ValueError:
+            continue
+        gray_warped = cv2.cvtColor(warped, cv2.COLOR_BGR2GRAY).astype(np.float32)
+        h_peaks = _profile_peaks(gray_warped, 0, rows)
+        v_peaks = _profile_peaks(gray_warped, 1, cols)
+        if abs(len(h_peaks) - rows) > 2 or abs(len(v_peaks) - cols) > 2:
+            continue
+
+        found.append((area, _peaks_quality(h_peaks) + _peaks_quality(v_peaks), quad))
+
+    found.sort(key=lambda item: (-item[0], item[1]))
+    return [quad for _area, _quality, quad in found[: max(1, int(max_candidates))]]

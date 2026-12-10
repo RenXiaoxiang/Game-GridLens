@@ -49,6 +49,7 @@ python run.py --gui
 
 ```bash
 python tools/selftest.py          # 合成图逐格比对，28/28
+python tools/config_test.py       # 配置校验 / 采样一致性，41/41
 python tools/make_samples.py      # 生成离线样例
 ```
 
@@ -90,6 +91,9 @@ gameread/            核心库
   coach.py           解说层（规则 + 引擎 + LLM 三级降级）
   engines.py         UCI 引擎接口（Pikafish / Stockfish，可选）
   adapter.py         适配器基类 + 注册表
+  config.py          配置加载（查找 / 深合并 / 保存）
+  config_schema.py   配置模式与校验（从 default_config 自动推导）
+  utils.py           公共工具（深合并、日志、配置校验原语）
   overlay.py         把识别结果画回画面
   cli.py             命令行入口
   games/
@@ -105,6 +109,7 @@ templates/           模板图片（文件名的前半段就是标签）
 tools/
   calibrate.py       交互式标定棋盘四角 / UI 区域
   selftest.py        合成图自测，不需要游戏
+  config_test.py     配置校验 / 图像采样 / 越界裁剪的回归测试
   make_samples.py    生成离线样例
   make_demo_video.py 生成演示视频 / 图片序列
 run.py               入口：python run.py --game xxx
@@ -225,7 +230,7 @@ python run.py --gui
 python tools/selftest.py
 ```
 
-会现场画 6 张假画面喂给识别器，逐格比对。当前 23/23 全过：
+会现场画假画面喂给识别器，逐格比对。当前 28/28 全过：
 
 ```
 [PASS] 象棋: 32 子逐格识别  错 0 格
@@ -233,6 +238,13 @@ python tools/selftest.py
 [PASS] 五子棋: 五连判胜  黑方 黑方连成 5 子
 [PASS] 雀魂: 14 张牌面识别
 [PASS] 炉石: 手牌数量
+[PASS] 自动定位: 五子棋 15×15 / 围棋 19×19 / 象棋 9×10
+```
+
+再跑一遍配置与图像底层的回归（配置校验、越界裁剪、采样一致性）：
+
+```bash
+python tools/config_test.py        # 41/41
 ```
 
 再生成离线样例，验证整条 CLI 链路：
@@ -362,6 +374,70 @@ python run.py --game xiangqi --video 对局.mp4 --commentary \
 - `--stable N`：去抖帧数，画面抖动大就调大
 - `--timeline`：结束时额外输出完整事件 JSON
 - `--max-frames N`：只分析前 N 帧，长视频先试水
+
+棋盘自动定位的默认值对大多数画面合适，遇到「棋盘太暗 / 太小 / 旁边有别的
+大矩形干扰」时，可以在 `configs/<游戏>.json` 里加一个 `detect` 块微调：
+
+```json
+{
+  "detect": {
+    "min_area_ratio": 0.02,
+    "max_candidates": 10,
+    "zooms": [1.0, 2.0, 2.6]
+  }
+}
+```
+
+| 键 | 默认 | 作用 |
+|---|---|---|
+| `min_area_ratio` | `0.04` | 候选棋盘至少占画面的比例，调小才敢在角落里找 |
+| `max_candidates` | `6` | 轮廓法最多保留几个候选 |
+| `zooms` | `[1.0, 1.8]` | 依次尝试的放大倍率，线太细抓不到就加一档 |
+
+只写其中一项也行，其余照旧。`gameread/board_detect.py` 的 `DETECT_DEFAULTS`
+是唯一的事实来源，代码和文档不会各说一套。
+
+---
+
+## 体检：配置校验与日志
+
+改 `configs/*.json` 最容易出的问题是「少个逗号」和「数值写错量级」。现在这两类
+都能在跑之前查出来。
+
+**只体检配置，不截图**：
+
+```bash
+python run.py --game gomoku --check-config
+# gomoku: 配置校验通过          （退出码 0）
+
+python run.py --game gomoku --config 我的配置.json --check-config
+# gomoku: 配置有 3 处问题        （退出码 2）
+#   - 字段值过大: board_size 应 <= 25，实际为 99
+#   - 字段值不在允许范围内: backend 应为 ['auto', 'dxcam', ...]，实际为 nope
+```
+
+正常跑识别时也会校验，有问题只**警告**不中断（写在 stderr，退出码不变）：
+
+```
+2026-12-10 23:59:08 [WARNING] [gameread.adapter] gomoku 的配置有 3 处可疑：
+  - 字段值过大: board_size 应 <= 25，实际为 99
+```
+
+模式是从各适配器的 `default_config` **自动推导**的（`gameread/config_schema.py`），
+所以新增一个配置项不会出现「代码认了、校验不认」的情况——只在
+`CONSTRAINTS` 里补数值范围和枚举即可。
+
+**日志**：
+
+| 参数 | 效果 |
+|---|---|
+| （不加） | 只看 WARNING 及以上 |
+| `-v` | 加 INFO（用了哪个采集后端、选了哪个引擎） |
+| `-vv` | 加 DEBUG（每一次取帧失败、配置逐项来源） |
+| `--log-file run.log` | 同时写文件 |
+
+打包版是窗口程序没有控制台，未捕获的异常会**追加**写入 exe 同目录的
+`error.log`，带时间戳、argv、Python 版本和完整调用栈。
 
 ---
 
@@ -600,11 +676,34 @@ Balatro 一局会从「攒钱建流派」走到「堆倍率冲分」，同一套
 
 | 棋种 | 定位棋盘 | 识别棋子 | 合计 |
 |---|---|---|---|
-| 五子棋 15×15 | 17.5 ms | 8.3 ms | 25.8 ms |
-| 围棋 19×19 | 23.2 ms | 10.4 ms | 33.6 ms |
-| 象棋 9×10 | 13.8 ms | 9.0 ms | 22.7 ms |
+| 五子棋 15×15 | 18 ms | 7.2 ms | 25 ms |
+| 围棋 19×19 | 24 ms | 8.4 ms | 33 ms |
+| 象棋 9×10 | 15 ms | 6.2 ms | 21 ms |
 
 端到端还要加截图（mss 约 60–140 ms）。瓶颈在截图，不在识别。
+
+识别这一段做过一轮优化，**结果逐像素不变**（`tools/config_test.py` 里有对比用例）：
+
+| 棋种 | 优化前 | 优化后 | 提速 |
+|---|---|---|---|
+| 五子棋 15×15 | 9.0 ms | 7.2 ms | 1.25× |
+| 围棋 19×19 | 11.3 ms | 8.4 ms | 1.35× |
+| 象棋 9×10 | 9.6 ms | 6.2 ms | 1.55× |
+
+三处改动：
+
+1. **`vision.crop` 不再复制整帧**。旧实现一遇到越界就把 1024×1024 整张图
+   `copyMakeBorder` 一遍再切，边缘格每个都要付一次全图拷贝的代价（单次
+   0.35 ms，361 个格点累积起来就是几十毫秒）。现在只补真正越界的那条边，
+   图内直接返回切片视图：单次 0.35 ms → 0.0024 ms。
+2. **采样按行切横带**。先切一条横带，再在横带里切每格，避免逐格函数调用；
+   采样点全在图内时走这条快路径，否则退回逐格补齐，结果完全一致。
+3. **异常像素占比改成逐通道累加**。原来是先广播出 `(r, c, 块高, 块宽, 3)`
+   再做 `np.linalg.norm`，要分配两份 5.6 MB 临时数组；改成三份 1.9 MB 的
+   平方差累加，并用「距离² > 阈值²」省掉开方，单步 6.8 ms → 3.1 ms。
+
+另外把「采样 + 逐格取块」从 `chesslike.py`（象棋/国象）和 `go.py`（围棋/五子棋）
+里抽成了 `vision.sample_grid` 一份实现——以前抄了两份，改性能容易只改一边。
 
 ---
 

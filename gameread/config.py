@@ -11,19 +11,11 @@ import json
 from pathlib import Path
 from typing import Any
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
+from .utils import deep_merge, get_project_root
+
+PROJECT_ROOT = get_project_root()
 CONFIG_DIR = PROJECT_ROOT / "configs"
 TEMPLATE_DIR = PROJECT_ROOT / "templates"
-
-
-def _deep_merge(base: dict, override: dict) -> dict:
-    out = copy.deepcopy(base)
-    for key, value in override.items():
-        if isinstance(value, dict) and isinstance(out.get(key), dict):
-            out[key] = _deep_merge(out[key], value)
-        else:
-            out[key] = copy.deepcopy(value)
-    return out
 
 
 def load_config(path: str | Path | None, defaults: dict | None = None) -> dict:
@@ -32,7 +24,7 @@ def load_config(path: str | Path | None, defaults: dict | None = None) -> dict:
     ``path`` 可以是绝对路径、相对当前目录的路径，或者 configs/ 下的文件名
     （可省略 .json 后缀）。传 None 则只返回 defaults 的深拷贝。
     """
-    cfg: dict[str, Any] = copy.deepcopy(defaults or {})
+    cfg: dict[str, Any] = copy.deepcopy(defaults or {}) if defaults else {}
     if path is None:
         return cfg
 
@@ -48,7 +40,27 @@ def load_config(path: str | Path | None, defaults: dict | None = None) -> dict:
 
     with open(p, "r", encoding="utf-8") as fh:
         user = json.load(fh)
-    return _deep_merge(cfg, user)
+    return deep_merge(cfg, user)
+
+
+def load_config_with_validation(
+    path: str | Path | None, game: str, defaults: dict | None = None
+) -> tuple[dict, list[str]]:
+    """加载配置并验证格式。
+
+    Args:
+        path: 配置文件路径
+        game: 游戏名称
+        defaults: 默认配置
+
+    Returns:
+        (配置字典, 错误信息列表)
+    """
+    from .config_schema import validate_config
+
+    config = load_config(path, defaults)
+    ok, errors = validate_config(config, game)
+    return config, errors
 
 
 def resolve_path(path: str | Path, base: Path = PROJECT_ROOT) -> Path:

@@ -11,11 +11,14 @@
 
 from __future__ import annotations
 
+import logging
 import sys
 import time
 from pathlib import Path
 
 import numpy as np
+
+logger = logging.getLogger(__name__)
 
 IS_WINDOWS = sys.platform == "win32"
 
@@ -137,12 +140,21 @@ class Grabber:
     # ------------------------------------------------------------------ setup
     @staticmethod
     def _pick_backend() -> str:
+        """按 dxcam -> mss -> pillow 挑第一个能 import 的后端。
+
+        一个都装不上时退回 pillow（Pillow 本身就是 PIL 的模块，几乎必然存在）；
+        每个候选失败的原因都记进 debug 日志——"为什么没走 dxcam" 是排查
+        采集卡顿的常见第一个问题。
+        """
         for name in ("dxcam", "mss", "pillow"):
             try:
                 __import__(name)
+                logger.debug("采集后端选用: %s", name)
                 return name
-            except Exception:
+            except Exception as exc:
+                logger.debug("采集后端 %s 不可用: %s", name, exc)
                 continue
+        logger.warning("没有任何采集后端可用，退回 pillow（可能导入失败）")
         return "pillow"
 
     def _init_backend(self) -> None:
@@ -242,8 +254,8 @@ class Grabber:
         if self._cam is not None:
             try:
                 self._cam.release()
-            except Exception:
-                pass
+            except Exception as exc:  # 释放失败不影响退出，但留个记录
+                logger.debug("dxcam release 失败: %s", exc)
             self._cam = None
 
     def __enter__(self) -> "Grabber":

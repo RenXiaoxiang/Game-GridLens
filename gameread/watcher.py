@@ -13,12 +13,15 @@
 
 from __future__ import annotations
 
+import logging
 import time
 
 import cv2
 import numpy as np
 
 from .capture import Grabber
+
+logger = logging.getLogger(__name__)
 
 
 class ChangeWatcher:
@@ -54,7 +57,8 @@ class ChangeWatcher:
     def _probe(self) -> np.ndarray | None:
         try:
             frame = self.grabber.grab()
-        except Exception:
+        except Exception as exc:
+            logger.debug("变化检测取帧失败: %s", exc)
             return None
         if frame is None or frame.size == 0:
             return None

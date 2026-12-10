@@ -62,13 +62,9 @@ class GoAdapter(GameAdapter):
         xs, ys = vision.grid_intersections(
             self.size_n, self.size_n, *self.config["out_size"], margin
         )
-        pw, ph = vision.cell_size_from_grid(xs, ys, float(self.config["patch_ratio"]))
-        patches = np.zeros((self.size_n, self.size_n, ph, pw, 3), np.uint8)
-        for r in range(self.size_n):
-            for c in range(self.size_n):
-                patches[r, c] = vision.crop(
-                    warped, (int(xs[c] - pw / 2), int(ys[r] - ph / 2), pw, ph)
-                )
+        patches, _pw, _ph = vision.sample_grid(
+            warped, xs, ys, float(self.config["patch_ratio"])
+        )
         return warped, patches
 
     # ---------------------------------------------------------------- 分类
@@ -97,17 +93,15 @@ class GoAdapter(GameAdapter):
         else:
             threshold = float("inf")  # 分不开，就当全空
 
-        # 只看每格中心区域：棋子在中心，棋盘线只擦过边缘
+        # 只看每格中心区域：棋子在中心，棋盘线只擦过边缘。
+        # 原来逐格算 median(max(通道))，整盘 19×19 要 361 次小数组运算；
+        # 这里一次性切片再沿 (块高, 块宽) 归约，数学上完全等价。
         n = self.size_n
-        center_v = np.zeros((n, n), np.float32)
-        for r in range(n):
-            for c in range(n):
-                p = patches[r, c]
-                ph, pw = p.shape[:2]
-                ch, cw = max(1, int(ph * 0.6)), max(1, int(pw * 0.6))
-                y0, x0 = (ph - ch) // 2, (pw - cw) // 2
-                core = p[y0 : y0 + ch, x0 : x0 + cw]
-                center_v[r, c] = float(np.median(core.max(axis=-1)))
+        ph, pw = patches.shape[2], patches.shape[3]
+        ch, cw = max(1, int(ph * 0.6)), max(1, int(pw * 0.6))
+        y0, x0 = (ph - ch) // 2, (pw - cw) // 2
+        core = patches[:, :, y0 : y0 + ch, x0 : x0 + cw, :]
+        center_v = np.median(core.max(axis=-1), axis=(2, 3)).astype(np.float32)
 
         background_v = float(np.max(background))
         black_cut = background_v - float(self.config["black_delta"])
@@ -115,20 +109,33 @@ class GoAdapter(GameAdapter):
 
         board = [["." for _ in range(n)] for _ in range(n)]
         confidence = [[0.0] * n for _ in range(n)]
-        unknown = 0
+
+        is_black = center_v < black_cut
+        is_white = center_v > white_cut
+        is_unknown = (~is_black) & (~is_white) & (
+            dist > float(self.config["min_gap"]) * 3
+        )
+
+        # 置信度沿用原来的线性折算；除零靠 max(1.0, ...) 兜住
+        black_conf = np.clip(
+            (black_cut - center_v) / np.maximum(1.0, black_cut), 0.0, 1.0
+        )
+        white_conf = np.clip(
+            (center_v - white_cut) / np.maximum(1.0, 255.0 - white_cut), 0.0, 1.0
+        )
+
         for r in range(n):
             for c in range(n):
-                v = float(center_v[r, c])
-                if v < black_cut:
+                if is_black[r, c]:
                     board[r][c] = "B"
-                    confidence[r][c] = min(1.0, (black_cut - v) / max(1.0, black_cut))
-                elif v > white_cut:
+                    confidence[r][c] = float(black_conf[r, c])
+                elif is_white[r, c]:
                     board[r][c] = "W"
-                    confidence[r][c] = min(1.0, (v - white_cut) / max(1.0, 255.0 - white_cut))
-                elif dist[r, c] > float(self.config["min_gap"]) * 3:
+                    confidence[r][c] = float(white_conf[r, c])
+                elif is_unknown[r, c]:
                     # 明显不是底色，但又不够黑也不够白
                     board[r][c] = "?"
-                    unknown += 1
+        unknown = int(is_unknown.sum())
 
         stats = {
             "background_bgr": [int(x) for x in background],
