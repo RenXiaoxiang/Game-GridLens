@@ -32,6 +32,7 @@ class MahjongTracker:
     """
 
     def __init__(self) -> None:
+        """初始化空的牌河/手牌状态。"""
         self.hand: list[str] = []
         self.rivers: dict[str, list[str]] = {p: [] for p in PLAYERS}
         self.melds: dict[str, list[str]] = {p: [] for p in PLAYERS}

@@ -108,6 +108,7 @@ class GameReaderApp:
     检测画面变化自动触发。
     """
     def __init__(self, root: tk.Tk):
+        """建窗口、装好跨线程回调队列，然后刷新显示器列表。"""
         self.root = root
         self._photo: ImageTk.PhotoImage | None = None
         self._last_frame: np.ndarray | None = None
@@ -401,6 +402,7 @@ class GameReaderApp:
         )
 
         def apply_preset(_event=None) -> None:
+            """把服务商预设填进地址/模型/API key 三个输入框。"""
             data = PRESETS.get(preset_var.get())
             if not data:
                 return
@@ -436,6 +438,7 @@ class GameReaderApp:
             status_var.set(t("settings.testing"))
 
             def worker() -> None:
+                """后台线程：跑一次 LLM 连接测试，结果排回主线程。"""
                 reply = None
                 error = ""
                 try:
@@ -447,6 +450,7 @@ class GameReaderApp:
                     error = str(exc)
 
                 def apply() -> None:
+                    """主线程回调：把测试结果写到状态栏。"""
                     if reply:
                         status_var.set(t("settings.ok"))
                     else:
@@ -506,9 +510,11 @@ class GameReaderApp:
 
             def set_status(text: str) -> None:
                 # 所有 Tk 变量更新都必须回主线程（走队列，不能直接 after）
+                """把一行日志排到主线程写进状态栏（工作线程不能直接碰控件）。"""
                 self._post(lambda: status_var.set(text[:90]))
 
             def worker() -> None:
+                """后台线程：检查 Docker 是否可用，然后构建镜像并起容器。"""
                 if not docker_engine.docker_available():
                     set_status(t("settings.docker_need"))
                     return
@@ -536,7 +542,9 @@ class GameReaderApp:
                 return
 
             def worker() -> None:
+                """后台线程：下载权重，进度经队列回主线程。"""
                 def on_progress(done: int, total: int) -> None:
+                    """下载进度回调：算出百分比排到主线程显示。"""
                     if total > 0:
                         percent = int(done * 100 / total)
                         self._post(
@@ -636,6 +644,7 @@ class GameReaderApp:
 
     # ------------------------------------------------------------------ 棋种
     def current_game(self) -> str:
+        """当前下拉框选中的适配器名。"""
         return game_from_label(self.game_var.get()) or "gomoku"
 
     def _on_game_change(self) -> None:
@@ -954,6 +963,7 @@ class GameReaderApp:
         baseline = self._balatro_baseline
 
         def worker() -> None:
+            """后台线程：跑分析（可能调 Mortal/KataGo），结果排回主线程。"""
             result = None
             try:
                 result = build_analysis(game, state, side, boss, baseline)

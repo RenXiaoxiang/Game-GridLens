@@ -40,6 +40,7 @@ class ChangeWatcher:
         cooldown: float = 0.5,
         backend: str = "mss",
     ):
+        """按监视器矩形算出探测区，并打开一个小采集器。"""
         width, height = monitor_rect[2], monitor_rect[3]
         pw = max(32, int(width * probe_ratio))
         ph = max(32, int(height * probe_ratio))
@@ -108,9 +109,11 @@ class ChangeWatcher:
         self.grabber.close()
 
     def __enter__(self) -> "ChangeWatcher":
+        """支持 with 语句，退出时关闭采集器。"""
         return self
 
     def __exit__(self, *exc) -> None:
+        """with 块结束时关闭采集器。"""
         self.close()
 
 

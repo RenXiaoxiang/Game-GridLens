@@ -42,9 +42,11 @@ class FrameSource:
         pass
 
     def __enter__(self) -> "FrameSource":
+        """支持 with 语句，退出时自动 close。"""
         return self
 
     def __exit__(self, *exc) -> None:
+        """with 块结束时释放资源。"""
         self.close()
 
 
@@ -61,12 +63,14 @@ class WindowSource(FrameSource):
         fps: float = 2.0,
         max_frames: int | None = None,
     ):
+        """打开窗口或区域采集器；``fps`` 决定两帧之间的间隔。"""
         self.grabber = Grabber(backend=backend, region=region, window=window)
         self.interval = 1.0 / max(0.1, fps)
         self.max_frames = max_frames
         self.label = f"window:{window or 'screen'}"
 
     def __iter__(self):
+        """按 fps 持续抓帧，直到 max_frames（None 表示一直抓）。"""
         index = 0
         start = time.time()
         while self.max_frames is None or index < self.max_frames:
@@ -76,6 +80,7 @@ class WindowSource(FrameSource):
             time.sleep(self.interval)
 
     def close(self) -> None:
+        """释放屏幕句柄。"""
         self.grabber.close()
 
 
@@ -85,6 +90,7 @@ class VideoSource(FrameSource):
     label = "video"
 
     def __init__(self, path: str | Path, sample_fps: float = 2.0, max_frames: int | None = None):
+        """打开视频文件；``sample_fps`` 决定抽帧密度。"""
         self.path = Path(path)
         if not self.path.exists():
             raise FileNotFoundError(f"视频不存在: {self.path}")
@@ -99,6 +105,7 @@ class VideoSource(FrameSource):
         self.label = f"video:{self.path.name}"
 
     def __iter__(self):
+        """按 stride 抽帧产出（注意解码仍是逐帧的，见类文档）。"""
         index = 0
         emitted = 0
         while True:
@@ -113,6 +120,7 @@ class VideoSource(FrameSource):
             index += 1
 
     def close(self) -> None:
+        """释放视频句柄。"""
         if self.cap is not None:
             self.cap.release()
             self.cap = None
@@ -124,6 +132,7 @@ class ImageDirSource(FrameSource):
     label = "frames"
 
     def __init__(self, directory: str | Path, max_frames: int | None = None):
+        """收集目录下所有图片，按文件名排序当时间轴。"""
         self.directory = Path(directory)
         if not self.directory.is_dir():
             raise FileNotFoundError(f"目录不存在: {self.directory}")
@@ -136,6 +145,7 @@ class ImageDirSource(FrameSource):
         self.label = f"frames:{self.directory.name}"
 
     def __iter__(self):
+        """按文件名顺序逐张产出。"""
         for i, path in enumerate(self.files[: self.max_frames] if self.max_frames else self.files):
             img = cv2.imread(str(path))
             if img is None:
@@ -149,9 +159,11 @@ class StaticSource(FrameSource):
     label = "image"
 
     def __init__(self, path: str | Path):
+        """只记下路径，真正读图推迟到迭代时。"""
         self.path = Path(path)
 
     def __iter__(self):
+        """只产出一帧。"""
         img = cv2.imread(str(self.path))
         if img is None:
             raise FileNotFoundError(f"读不到图片: {self.path}")

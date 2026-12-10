@@ -24,6 +24,7 @@ def register(name: str):
     """装饰器：把适配器类登记到注册表，``name`` 就是命令行/界面里的名字。"""
 
     def deco(cls: type["GameAdapter"]) -> type["GameAdapter"]:
+        """把适配器类登记到注册表，并记下它的名字。"""
         cls.name = name
         _REGISTRY[name] = cls
         return cls
@@ -77,6 +78,7 @@ class GameAdapter:
     default_config: dict[str, Any] = {}
 
     def __init__(self, config: dict | None = None):
+        """合并默认配置和用户配置，并做一次配置校验（问题只记日志，不阻止启动）。"""
         self.config = deep_merge(copy.deepcopy(self.default_config), config or {})
         self.template_dir = self._template_dir()
         #: 配置校验发现的问题（不抛异常，只记录，避免一个笔误就让程序起不来）

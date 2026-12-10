@@ -56,6 +56,7 @@ class HearthstoneAdapter(GameAdapter):
     }
 
     def __init__(self, config=None):
+        """建模板库并尝试加载可选 OCR 依赖（没装就用不到血量/法力）。"""
         super().__init__(config)
         bank = vision.TemplateBank(self.template_dir, size=(64, 88))
         self.bank = bank if bank.ready else None

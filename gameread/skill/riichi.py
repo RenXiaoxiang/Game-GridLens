@@ -168,12 +168,14 @@ def _decompose(counts: list[int], need_melds: int) -> list[tuple[list[tuple[str,
     melds: list[tuple[str, int]] = []
 
     def next_tile(start: int) -> int:
+        """从 start 往后找到第一张还有剩余的牌。"""
         i = start
         while i < 34 and counts[i] == 0:
             i += 1
         return i
 
     def walk(start: int, need: int, pair: int | None) -> None:
+        """深度优先枚举拆法：选雀头 / 取刻子 / 取顺子。"""
         if len(results) > 200:  # 防御：极端牌型别把递归炸掉
             return
         if need == 0 and pair is not None:
@@ -243,6 +245,7 @@ def _parse_yaku(
     found: list[str] = []
 
     def add(yaku_id: str) -> None:
+        """记下一个成立的役（去重）。"""
         if yaku_id not in found:
             found.append(yaku_id)
 
@@ -451,6 +454,7 @@ def detect_yaku(
             )
 
     def han_of(ids: list[str]) -> int:
+        """算这组役的番数（按门清/副露取不同值）。"""
         return sum(YAKU[y][2] if closed else YAKU[y][3] for y in ids)
 
     if not candidates:

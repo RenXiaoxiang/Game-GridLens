@@ -62,6 +62,7 @@ class MahjongSoulAdapter(GameAdapter):
     }
 
     def __init__(self, config=None):
+        """建模板库；``auto_slots`` 之类的历史键已移除。"""
         super().__init__(config)
         bank = vision.TemplateBank(self.template_dir, size=(64, 96))
         self.bank = bank if bank.ready else None

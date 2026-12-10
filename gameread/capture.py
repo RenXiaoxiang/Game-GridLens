@@ -115,6 +115,7 @@ class Grabber:
         image: str | Path | None = None,
         monitor_index: int = 1,
     ):
+        """打开采集后端；``image`` 给定时退化为读单张图片。"""
         self.backend = backend
         self.region = region
         self.window_keyword = window
@@ -264,4 +265,5 @@ class Grabber:
         return self
 
     def __exit__(self, *exc) -> None:
+        """with 块结束（含异常）时释放采集句柄。"""
         self.close()

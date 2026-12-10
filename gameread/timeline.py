@@ -205,6 +205,7 @@ class Timeline:
     """把状态流变成快照流 + 事件流。"""
 
     def __init__(self, stable_frames: int = 2):
+        """``stable_frames`` 是「连续几帧一致才提交」的阈值（至少 1）。"""
         self.stable_frames = max(1, int(stable_frames))
         self.snapshots: list[Snapshot] = []
         self.events: list[Event] = []

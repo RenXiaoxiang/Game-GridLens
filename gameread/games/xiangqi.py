@@ -39,6 +39,7 @@ class XiangqiAdapter(GameAdapter):
     }
 
     def __init__(self, config=None):
+        """建立棋盘读取器和模板库；无模板时整盘只能标成「有子但不知是什么」。"""
         super().__init__(config)
         bank = vision.TemplateBank(
             self.template_dir, size=(48, 48), center_ratio=0.62, use_color=True

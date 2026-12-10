@@ -30,6 +30,7 @@ def pick_quad(img: np.ndarray, title: str | None = None) -> list[list[float]] | 
     win = title or "依次点击四个角：左上 → 右上 → 右下 → 左下｜Enter 确认，r 重来，Esc 取消"
 
     def on_mouse(event, x, y, flags, param):
+        """鼠标左键点一下记录一个角点，最多 4 个。"""
         if event == cv2.EVENT_LBUTTONDOWN and len(points) < 4:
             points.append((int(x / scale), int(y / scale)))
 

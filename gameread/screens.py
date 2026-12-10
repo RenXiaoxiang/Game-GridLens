@@ -19,6 +19,7 @@ IS_WINDOWS = sys.platform == "win32"
 
 @dataclass
 class Monitor:
+    """一个显示器：编号、标签、左上角坐标和尺寸。"""
     index: int          # 从 0 开始
     device: str         # 例如 \\\\.\\DISPLAY1
     left: int
@@ -29,14 +30,17 @@ class Monitor:
 
     @property
     def rect(self) -> tuple[int, int, int, int]:
+        """返回 (left, top, width, height)，直接喂给抓图器。"""
         return (self.left, self.top, self.width, self.height)
 
     def label(self) -> str:
+        """下拉框里显示的名字，带编号和分辨率。"""
         tag = "  [主屏]" if self.primary else ""
         return f"{self.index + 1}. {self.device}  {self.width}×{self.height}{tag}"
 
 
 def list_monitors() -> list[Monitor]:
+    """枚举所有显示器；枚举失败时返回一个标了「枚举失败」的兜底项。"""
     if not IS_WINDOWS:
         return [Monitor(0, "screen", 0, 0, 1920, 1080, True)]
 
@@ -45,6 +49,7 @@ def list_monitors() -> list[Monitor]:
     user32 = ctypes.WinDLL("user32", use_last_error=True)
 
     class RECT(ctypes.Structure):
+        """Win32 的 RECT 结构。"""
         _fields_ = [
             ("left", wintypes.LONG),
             ("top", wintypes.LONG),
@@ -53,6 +58,7 @@ def list_monitors() -> list[Monitor]:
         ]
 
     class MONITORINFOEXW(ctypes.Structure):
+        """Win32 的 MONITORINFOEXW 结构（含设备名）。"""
         _fields_ = [
             ("cbSize", wintypes.DWORD),
             ("rcMonitor", RECT),

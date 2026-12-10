@@ -167,9 +167,11 @@ class MortalClient:
             self._proc.kill()
 
     def __enter__(self) -> "MortalClient":
+        """支持 with 语句，退出时结束 Mortal 进程。"""
         return self
 
     def __exit__(self, *exc) -> None:
+        """with 块结束时关闭 Mortal。"""
         self.close()
 
 

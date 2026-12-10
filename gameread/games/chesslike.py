@@ -73,6 +73,7 @@ class GridBoardReader:
         expand: float = 0.05,
         margin: float = 0.0,
     ):
+        """配置各参数并保存棋盘尺寸；采样方式决定取交点还是格心。"""
         self.rows = int(rows)
         self.cols = int(cols)
         self.quad = quad

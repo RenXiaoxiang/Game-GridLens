@@ -50,6 +50,7 @@ class BalatroAdapter(GameAdapter):
     }
 
     def __init__(self, config=None):
+        """加载扑克牌与小丑牌两套模板（小丑牌模板缺省时只认扑克牌）。"""
         super().__init__(config)
         bank = vision.TemplateBank(self.template_dir, size=(40, 60))
         self.bank = bank if bank.ready else None

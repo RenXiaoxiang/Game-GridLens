@@ -26,6 +26,7 @@ def to_counts(hand: list[str]) -> list[int]:
 
 
 def tile_index(card: str) -> int | None:
+    """牌名 -> 0~33 的索引；无法识别的牌返回 None。"""
     if not card or len(card) < 2:
         return None
     try:
@@ -45,12 +46,14 @@ def tile_index(card: str) -> int | None:
 
 
 def tile_name(idx: int) -> str:
+    """索引 -> 牌名（如 5 -> "5m"）。"""
     if idx < 27:
         return f"{idx % 9 + 1}{SUITS[idx // 9]}"
     return f"{idx - 26}z"
 
 
 def count_tiles(counts: list[int]) -> int:
+    """手牌总张数。"""
     return sum(counts)
 
 
@@ -147,6 +150,7 @@ def shanten_standard(hand: list[str], open_melds: int = 0) -> int:
 
 
 def shanten_chiitoi(hand: list[str]) -> int:
+    """七对子向听：还差几组对子。"""
     counts = to_counts(hand)
     pairs = sum(1 for c in counts if c >= 2)
     kinds = sum(1 for c in counts if c >= 1)
@@ -154,6 +158,7 @@ def shanten_chiitoi(hand: list[str]) -> int:
 
 
 def shanten_kokushi(hand: list[str]) -> int:
+    """国士无双向听：还差几种幺九牌。"""
     counts = to_counts(hand)
     terminals = [0, 8, 9, 17, 18, 26] + [27, 28, 29, 30, 31, 32, 33]
     have = sum(1 for i in terminals if counts[i] >= 1)

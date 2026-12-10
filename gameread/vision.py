@@ -307,6 +307,7 @@ class TemplateBank:
         center_ratio: float = 1.0,
         use_color: bool = False,
     ):
+        """从目录加载模板；文件名的前半段就是标签。"""
         self.size = (int(size[0]), int(size[1]))
         self.center_ratio = float(center_ratio)
         self.use_color = bool(use_color)
@@ -350,9 +351,11 @@ class TemplateBank:
 
     @property
     def ready(self) -> bool:
+        """模板是否已加载（没加载时 match 一律返回 unknown）。"""
         return self._matrix is not None and len(self.labels) > 0
 
     def match(self, patch: np.ndarray) -> tuple[str, float]:
+        """在模板里找最像的一个，返回 (标签, 相似度)。"""
         if not self.ready:
             return "unknown", 0.0
         vec = self._vector(self._prepare(self._input(patch)))
@@ -361,6 +364,7 @@ class TemplateBank:
         return self.labels[idx], float(scores[idx])
 
     def match_all(self, patch: np.ndarray) -> list[tuple[str, float]]:
+        """返回按相似度降序排列的全部候选，用于调试或取前 N。"""
         if not self.ready:
             return []
         vec = self._vector(self._prepare(self._input(patch)))

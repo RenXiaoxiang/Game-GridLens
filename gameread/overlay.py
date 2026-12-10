@@ -17,6 +17,7 @@ _WHITE = (245, 245, 245)
 
 
 def render(frame: np.ndarray, state: GameState, panel: bool = True) -> np.ndarray:
+    """把检测框和状态面板画到画面副本上，返回新图（不改原图）。"""
     canvas = frame.copy()
     color = _GREEN if state.ok else _RED
 

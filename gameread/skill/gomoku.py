@@ -26,6 +26,7 @@ DIRECTIONS = ((1, 0), (0, 1), (1, 1), (1, -1))
 
 @dataclass
 class Move:
+    """一个候选落点：坐标、分数、以及攻防分解。"""
     row: int
     col: int
     score: float
@@ -34,6 +35,7 @@ class Move:
     defend: float
 
     def to_dict(self) -> dict:
+        """转成可 JSON 序列化的字典。"""
         return {
             "row": self.row,
             "col": self.col,
@@ -45,6 +47,7 @@ class Move:
 
 
 def opponent(color: str) -> str:
+    """对手颜色。"""
     return "W" if color == "B" else "B"
 
 

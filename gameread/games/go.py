@@ -46,6 +46,7 @@ class GoAdapter(GameAdapter):
     }
 
     def __init__(self, config=None):
+        """记录棋盘边长（9/13/19）。"""
         super().__init__(config)
         self.size_n = int(self.config["board_size"])
 

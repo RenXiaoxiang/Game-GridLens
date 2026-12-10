@@ -68,6 +68,7 @@ class LLMClient:
         api_key: str = "ollama",
         timeout: float = 60.0,
     ):
+        """默认指向本地 Ollama，任何 OpenAI 兼容接口都能用。"""
         self.base_url = base_url.rstrip("/")
         self.model = model
         self.api_key = api_key
@@ -114,6 +115,7 @@ class Coach:
         depth: int = 12,
         llm: LLMClient | None = None,
     ):
+        """``engine_path`` 给了才启动引擎；引擎起不来只记错误、不影响规则解说。"""
         self.game = game
         self._llm_unavailable = False
         self.depth = int(depth)

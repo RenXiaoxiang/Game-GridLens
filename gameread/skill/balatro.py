@@ -19,6 +19,7 @@ FACE_RANKS = "JQK"
 
 
 def load() -> dict:
+    """惰性加载 balatro.json，只读一次。"""
     if not DATA.exists():
         return {"bosses": [], "jokers": [], "strategy": [], "hands": {}}
     with open(DATA, "r", encoding="utf-8") as fh:
@@ -29,6 +30,7 @@ _DATA: dict | None = None
 
 
 def data() -> dict:
+    """整份数据（小丑牌、Boss、盲注表等）。"""
     global _DATA
     if _DATA is None:
         _DATA = load()
@@ -36,10 +38,12 @@ def data() -> dict:
 
 
 def bosses() -> list[dict]:
+    """全部 Boss 盲注条目。"""
     return data().get("bosses", [])
 
 
 def boss_by_id(boss_id: str | None) -> dict | None:
+    """按 id 找 Boss，找不到返回 None。"""
     if not boss_id:
         return None
     for boss in bosses():
@@ -136,6 +140,7 @@ def advise(
 
 
 def debuff_summary(boss_id: str | None) -> str:
+    """把 Boss 的负面效果翻译成一句话。"""
     boss = boss_by_id(boss_id)
     if not boss:
         return "无 Boss 限制"
@@ -303,6 +308,7 @@ JOKER_TARGETS = {
 
 
 def joker_target(phase_name: str) -> list[str]:
+    """判断这张小丑牌是不是「指哪打哪」类，需要指定目标。"""
     return JOKER_TARGETS.get(phase_name, [])
 
 
@@ -337,6 +343,7 @@ def reminders(
 
 
 def cached_blind_advice() -> dict:
+    """带缓存的开局盲选建议（计算量偏大）。"""
     global _BLIND_CACHE
     if _BLIND_CACHE is None:
         _BLIND_CACHE = blind_advice(600)
@@ -344,6 +351,7 @@ def cached_blind_advice() -> dict:
 
 
 def jokers() -> list[dict]:
+    """全部小丑牌定义。"""
     return data().get("jokers", [])
 
 
@@ -377,4 +385,5 @@ def joker_effects(names: list[str]) -> list[dict]:
 
 
 def strategy() -> list[dict]:
+    """按阶段给一条总体策略提示。"""
     return data().get("strategy", [])

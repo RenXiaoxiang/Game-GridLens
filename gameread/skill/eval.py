@@ -41,6 +41,7 @@ def material_diff(board, game: str) -> float:
 
 
 def xiangqi_win_rate(board) -> dict:
+    """象棋胜率：只按子力差做 logistic 折算，属于粗估。"""
     diff = material_diff(board, "xiangqi")
     rate = logistic(diff, 4.0)
     return {
@@ -52,6 +53,7 @@ def xiangqi_win_rate(board) -> dict:
 
 
 def chess_win_rate(board) -> dict:
+    """国际象棋胜率：只按子力差做 logistic 折算，属于粗估。"""
     diff = material_diff(board, "chess")
     rate = logistic(diff, 3.0)
     return {

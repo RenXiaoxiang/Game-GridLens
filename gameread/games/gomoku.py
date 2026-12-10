@@ -34,6 +34,7 @@ class GomokuAdapter(GoAdapter):
     }
 
     def __init__(self, config=None):
+        """复用围棋的颜色判定，额外做五连检测。"""
         super().__init__(config)
         self.size_n = int(self.config["board_size"])
 

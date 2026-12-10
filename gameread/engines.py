@@ -57,6 +57,7 @@ class UciEngine:
     ``bestmove``），这样既能设超时又不会死锁。
     """
     def __init__(self, path: str | Path, options: dict | None = None, timeout: float = 15.0):
+        """启动引擎进程并完成 UCI 握手；握手失败会杀掉进程再抛错。"""
         resolved = _resolve_engine(path)
         self.path = resolved
         self.timeout = float(timeout)
@@ -167,6 +168,7 @@ class UciEngine:
         }
 
     def close(self) -> None:
+        """结束引擎进程。可重复调用。"""
         try:
             if self._proc.poll() is None:
                 self._send("quit")
@@ -187,9 +189,11 @@ class UciEngine:
             pass
 
     def __enter__(self) -> "UciEngine":
+        """支持 with 语句，退出时自动关闭。"""
         return self
 
     def __exit__(self, *exc) -> None:
+        """with 块结束时关闭引擎。"""
         self.close()
 
 
@@ -262,6 +266,7 @@ class GtpEngine:
         extra_args: list[str] | None = None,
         remote: tuple[str, int] | None = None,
     ):
+        """连本地进程或远程 TCP；握手失败会收尾，不留下孤儿进程。"""
         self.size = int(size)
         self.timeout = float(timeout)
         self._lines: queue.Queue[str | None] = queue.Queue()
@@ -453,7 +458,9 @@ class GtpEngine:
                 self._proc.kill()
 
     def __enter__(self) -> "GtpEngine":
+        """支持 with 语句，退出时自动关闭。"""
         return self
 
     def __exit__(self, *exc) -> None:
+        """with 块结束时关闭引擎。"""
         self.close()

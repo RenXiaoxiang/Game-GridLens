@@ -329,6 +329,7 @@ def _detect_once(
         )
 
     def pick(quads: list[np.ndarray], mode: str) -> np.ndarray | None:
+        """在候选里挑出最像棋盘的四边形：先过严格判据，再看等距质量和面积。"""
         best: tuple[tuple[float, float], np.ndarray] | None = None
         tol = 2.0  # 只容忍 2px 的越界，外推多出来的一律当错误候选
         for quad in quads:

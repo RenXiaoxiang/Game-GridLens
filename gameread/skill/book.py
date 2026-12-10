@@ -60,6 +60,7 @@ class XiangqiBook:
     """象棋开局库。"""
 
     def __init__(self) -> None:
+        """用建好的索引对象初始化。"""
         data = _load_json("xiangqi_openings.json")
         self.coord_note: str = data.get("coord_note", "")
         self.openings: list[dict[str, Any]] = data.get("openings", [])
@@ -97,6 +98,7 @@ class XiangqiBook:
                 self._index.setdefault(key, []).append(candidate)
 
     def identify(self, board: list[list[str]]) -> dict | None:
+        """按 FEN 查局面，返回它属于哪个开局/套路；查不到返回 None。"""
         if not board or len(board) != 10 or any(len(row) != 9 for row in board):
             return None
         candidates = self._index.get(_board_key(board))
@@ -117,12 +119,14 @@ class XiangqiBook:
         return sorted(items, key=lambda c: -c["step"])
 
     def categories(self) -> dict[str, list[str]]:
+        """所有分类名。"""
         out: dict[str, list[str]] = {}
         for opening in self.openings:
             out.setdefault(opening.get("category", "其它"), []).append(opening["name"])
         return out
 
     def describe(self, board: list[list[str]]) -> str:
+        """把开局名翻译成一段可读说明。"""
         info = self.identify(board)
         if not info:
             return ""
@@ -140,21 +144,25 @@ class GomokuBook:
     """五子棋开局与战术术语。"""
 
     def __init__(self) -> None:
+        """用数据和索引初始化。"""
         data = _load_json("gomoku_openings.json")
         self.rule_note: str = data.get("rule_note", "")
         self.openings: list[dict[str, Any]] = data.get("openings", [])
         self.tactics: list[dict[str, str]] = data.get("tactics", [])
 
     def by_type(self, kind: str) -> list[dict]:
+        """按类型筛出条目。"""
         return [o for o in self.openings if o.get("type") == kind]
 
     def find(self, name: str) -> dict | None:
+        """按局面键精确查找。"""
         for opening in self.openings:
             if name in (opening.get("name"), opening.get("en")):
                 return opening
         return None
 
     def tactic(self, term: str) -> str:
+        """按局面给出战术提示。"""
         for item in self.tactics:
             if item["term"] == term:
                 return item["desc"]
@@ -166,6 +174,7 @@ _gomoku: GomokuBook | None = None
 
 
 def xiangqi_book() -> XiangqiBook:
+    """中国象棋开局库（从 skill/data/xiangqi_openings.json 加载）。"""
     global _xiangqi
     if _xiangqi is None:
         _xiangqi = XiangqiBook()
@@ -173,6 +182,7 @@ def xiangqi_book() -> XiangqiBook:
 
 
 def gomoku_book() -> GomokuBook:
+    """五子棋开局库（从 skill/data/gomoku_openings.json 加载）。"""
     global _gomoku
     if _gomoku is None:
         _gomoku = GomokuBook()
