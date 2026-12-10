@@ -1,0 +1,57 @@
+name: preflight
+
+# 推送前门禁跑在 CI 上：泄露 / 注释 / 更新记录 / README 同步 / 编译 / 全部测试。
+# 本地用 `python tools/preflight.py` 跑同一套检查，两边结果应当一致。
+#
+# 为什么是 windows-latest：这是个 Windows 桌面软件，截图后端(dxcam/mss)、
+# 多显示器枚举(Win32)、DPI 感知都是 win32 专属；gui_test 也要真 tkinter。
+# 换到 ubuntu 会有一半用例跑不起来，反而掩盖问题。
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  # 同一分支连续推送时取消上一次，省 runner 时间
+  group: preflight-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    runs-on: windows-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # preflight 要对比 origin/main 才能算出「本次改动」，需要足够历史
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: 安装依赖
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: 推送前门禁（四项检查 + 编译 + 全部测试）
+        env:
+          PYTHONIOENCODING: utf-8
+        run: python tools/preflight.py
+
+      - name: 失败时上传日志
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: preflight-logs
+          path: |
+            error.log
+            *.log
+          if-no-files-found: ignore
+          retention-days: 7

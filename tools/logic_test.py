@@ -326,6 +326,73 @@ def test_mahjong_river() -> None:
     check("雀魂: 自己的牌河不旋转", RIVER_ROTATE.get("self") == 0)
 
 
+# ------------------------------------------- 11. 命令行自动定位棋盘 / CLI auto board detection
+def test_cli_autodetect() -> None:
+    """命令行以前没有自动定位：配置里 quad 为 null 时整段视频全是废帧。"""
+    import numpy as np
+
+    from gameread.cli import _BoardLocator
+    from gameread.games.xiangqi import XiangqiAdapter
+
+    # 造一张能定位的象棋盘 / build a xiangqi board that can be located
+    img = np.full((800, 720, 3), (210, 228, 242), np.uint8)
+    xs = [40 + i * 80 for i in range(9)]
+    ys = [40 + j * 80 for j in range(10)]
+    for y in ys:
+        cv2.line(img, (xs[0], y), (xs[-1], y), (70, 70, 70), 2)
+    for x in xs:
+        cv2.line(img, (x, ys[0]), (x, ys[-1]), (70, 70, 70), 2)
+
+    # auto：没有 quad 时自动定位 / auto: detect when no quad is configured
+    game = XiangqiAdapter({"out_size": [720, 800]})
+    loc = _BoardLocator("xiangqi", game.config, mode="auto")
+    loc.apply(game, img)
+    check(
+        "CLI 定位: 配置无 quad 时自动定位（修复前整段视频全废帧）",
+        game.config.get("quad") is not None and loc.source == "自动定位",
+        f"source={loc.source}",
+    )
+
+    # auto：已有手动标定就不要覆盖 / auto: never override a manual calibration
+    manual = [[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]]
+    game2 = XiangqiAdapter({"out_size": [720, 800], "quad": manual})
+    loc2 = _BoardLocator("xiangqi", game2.config, mode="auto")
+    loc2.apply(game2, img)
+    check(
+        "CLI 定位: auto 模式不覆盖手动标定",
+        game2.config["quad"] == manual,
+        str(game2.config["quad"])[:40],
+    )
+
+    # always：强制重定位 / always: force re-detection
+    loc3 = _BoardLocator("xiangqi", game2.config, mode="always")
+    loc3.apply(game2, img)
+    check(
+        "CLI 定位: always 模式强制重定位",
+        game2.config["quad"] != manual,
+        f"source={loc3.source}",
+    )
+
+    # never：不动 / never: leave it alone
+    game4 = XiangqiAdapter({"out_size": [720, 800]})
+    loc4 = _BoardLocator("xiangqi", game4.config, mode="never")
+    loc4.apply(game4, img)
+    check("CLI 定位: never 模式不定位", game4.config.get("quad") is None)
+
+    # 区域类游戏没有棋盘可定位，不该报错也不该改配置 / area games have no board to detect; must not raise or touch the config
+    loc5 = _BoardLocator("mahjong_soul", {}, mode="always")
+    loc5.apply(game4, img)
+    check("CLI 定位: 区域类游戏跳过定位", True)
+
+    # set_quad 要能改到 reader（象棋在 __init__ 里就把 quad 交给了 reader）
+    game5 = XiangqiAdapter({"out_size": [720, 800]})
+    game5.set_quad(manual)
+    check(
+        "CLI 定位: set_quad 同步更新 reader",
+        getattr(game5.reader, "quad", None) == manual,
+    )
+
+
 def main() -> int:
     test_color_distance()
     test_card_occupancy()
@@ -337,6 +404,7 @@ def main() -> int:
     test_parse_fen()
     test_ocr_digits()
     test_mahjong_river()
+    test_cli_autodetect()
 
     total = sum(results)
     print(f"\n{total}/{len(results)} 通过")

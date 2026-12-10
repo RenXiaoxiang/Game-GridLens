@@ -187,6 +187,18 @@ class GameAdapter:
         """
         raise NotImplementedError
 
+    def set_quad(self, quad) -> None:
+        """运行中更新棋盘四角。
+
+        标定结果有时是"拿到第一帧之后"才有的（自动定位就是这样），而象棋/国象
+        在 ``__init__`` 里就把 quad 交给了 ``GridBoardReader``，之后改 config
+        不会生效。这里一并更新 reader，命令行才不用在构造前就知道四角。
+        """
+        self.config["quad"] = quad
+        reader = getattr(self, "reader", None)
+        if reader is not None and hasattr(reader, "quad"):
+            reader.quad = quad
+
     def close(self) -> None:
         """释放资源（视频源、引擎进程等），默认什么都不做。
 

@@ -118,6 +118,7 @@ tools/
   make_samples.py    生成离线样例
   make_demo_video.py 生成演示视频 / 图片序列
 run.py               入口：python run.py --game xxx
+.github/workflows/   CI：push / PR 自动跑推送前门禁
 ```
 
 ---
@@ -381,6 +382,9 @@ python run.py --game xiangqi --video 对局.mp4 --commentary \
 
 - `--sample-fps 2`：视频每秒抽几帧，动作快就调大
 - `--stable N`：去抖帧数，画面抖动大就调大
+- `--detect auto|always|never`：棋盘定位策略。默认 `auto` = 配置里没有 `quad`
+  时自动定位、有手动标定就用标定；`always` = 忽略配置强制重定位（窗口挪过、
+  分辨率变了）；`never` = 只用配置里的 `quad`
 - `--timeline`：结束时额外输出完整事件 JSON
 - `--max-frames N`：只分析前 N 帧，长视频先试水
 
@@ -1000,6 +1004,27 @@ Grabber（截图） → Adapter.read（识别） → GameState（JSON） → ove
 > **约定**：每次改动在**最上面**追加一条，写清用户能感知到的变化——尤其是
 > 「以前算出错误结论、现在结果会变」的部分。只改注释可以不写。
 > 推送前用 `python tools/preflight.py` 检查这条例有没有补。
+
+### 2026-12-11 · 命令行自动定位 + CI 门禁
+
+**命令行终于也能自动定位棋盘了**
+- 以前 `--video` / `--image` 必须先跑 `tools/calibrate.py` 手动点四个角，否则
+  `quad` 为 null 会让**每一帧都识别失败**（实测：demo 视频 6 帧全废、0 快照）。
+  同样的画面在界面里点一下就能用——能力早就有，只是命令行没接
+- 新增 `--detect {auto,always,never}`：
+  - `auto`（默认）配置里没有 `quad` 时自动定位；**有手动标定就不覆盖**
+  - `always` 强制重定位（窗口挪了、分辨率变了，标定已过期的场景）
+  - `never` 只用配置里的 `quad`
+- 定位只在第一帧做一次：视频里棋盘位置不变，每帧定位要多花 14~24ms，
+  比识别本身还贵
+- 棋盘尺寸常量（`BOARD_SHAPES` / `DETECT_SHAPES`）从 GUI 移到
+  `board_detect.py`，界面和命令行共用同一份
+
+**CI**
+- 新增 `.github/workflows/preflight.yml`：push / PR 自动跑
+  `tools/preflight.py`（四项检查 + 编译 + 全部测试）
+- 跑在 `windows-latest`：截图后端、显示器枚举、DPI 感知都是 win32 专属，
+  换 Linux 会有一半用例跑不了，反而掩盖问题
 
 ### 2026-12-11 · 全部注释双语化（中文 + 英文）
 

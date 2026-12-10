@@ -33,7 +33,12 @@ import numpy as np
 from PIL import Image, ImageTk
 
 from . import adapter as adapter_mod
-from .board_detect import detect_board_quad, quad_to_pixels
+from .board_detect import (
+    BOARD_SHAPES,
+    DETECT_SHAPES,
+    detect_board_quad,
+    quad_to_pixels,
+)
 from .calib import pick_area, pick_quad
 from .capture import Grabber, enable_dpi_awareness
 from .config import load_config, save_config
@@ -68,10 +73,8 @@ def game_from_label(label: str) -> str | None:
     return None
 
 
-# (行, 列) —— 只放网格型棋盘 / (rows, cols); grid boards only
-BOARD_SHAPES = {"gomoku": (15, 15), "go": (19, 19), "xiangqi": (10, 9), "chess": (8, 8)}
-# 检测棋盘线时要数的线数（比格数多 1） / lines to count when detecting the grid (one more than cells)
-DETECT_SHAPES = {"gomoku": (15, 15), "go": (19, 19), "xiangqi": (10, 9), "chess": (9, 9)}
+# 棋盘尺寸与检测线数从 board_detect 引入，命令行和测试共用同一份
+# Board shapes and detect shapes come from board_detect, shared with the CLI
 #: 区域类游戏「手动标定」时依次让用户框选的区域（按重要性排序）
 #: regions the user boxes in manual calibration for region games, most important first
 AREA_KEYS = {

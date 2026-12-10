@@ -456,6 +456,24 @@ def _detect_once(
     return [[float(x) / sw, float(y) / sh] for x, y in clipped]
 
 
+#: 各棋盘类游戏的尺寸 ``(rows, cols)``，用于采样与显示。
+#: 放在这里而不是 GUI 里：命令行、测试脚本和界面都要用同一份。
+BOARD_SHAPES: dict[str, tuple[int, int]] = {
+    "gomoku": (15, 15),
+    "go": (19, 19),
+    "xiangqi": (10, 9),   # 10 条横线 x 9 条竖线，交叉点 10x9
+    "chess": (8, 8),
+}
+
+#: 数棋盘线时要数的线数（交叉点比格子多 1，国象按格心采样所以线数也是 9）
+#: lines to count when detecting the grid (one more than cells; chess is sampled per cell, hence 9)
+DETECT_SHAPES: dict[str, tuple[int, int]] = {
+    "gomoku": (15, 15),
+    "go": (19, 19),
+    "xiangqi": (10, 9),
+    "chess": (9, 9),
+}
+
 #: 自动定位的可调参数与默认值。配置里写 ``"detect": {...}`` 就能逐项覆盖，
 #: 用于「棋盘太暗/太小/画面里有别的大矩形干扰」这类默认值不合适的场景。
 #: Tunables for auto-detection and their defaults. Override them key by key via

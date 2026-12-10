@@ -16,6 +16,7 @@ from . import adapter as adapter_mod
 from .capture import enable_dpi_awareness, list_windows
 from .coach import Coach, LLMClient
 from .config import load_config
+from .board_detect import DETECT_SHAPES, detect_board_quad
 from .overlay import render, side_by_side
 from .sources import ImageDirSource, StaticSource, VideoSource, WindowSource, open_source
 from .timeline import Timeline
@@ -59,6 +60,13 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--sample-fps", type=float, default=2.0, help="视频抽帧频率，默认 2")
     p.add_argument("--max-frames", type=int, help="最多处理多少帧")
     p.add_argument("--backend", default="auto", choices=["auto", "dxcam", "mss", "pillow", "file"])
+    p.add_argument(
+        "--detect",
+        choices=["auto", "always", "never"],
+        default="auto",
+        help="棋盘定位策略：auto=没有 quad 时才自动定位（默认）；"
+        "always=总是重新定位，忽略配置里的 quad；never=只用配置里的 quad",
+    )
 
     # 解说 / Commentary
     p.add_argument("--commentary", action="store_true", help="输出中文解说")
@@ -223,6 +231,70 @@ def main(argv: list[str] | None = None) -> int:
 
 
 # ------------------------------------------------------------------ 分析模式 / Analysis mode
+class _BoardLocator:
+    """在第一帧上自动定位棋盘，之后复用。
+
+    界面一直有自动定位，命令行以前没有——用户必须先跑 ``tools/calibrate.py``
+    手动点四个角，而同样的画面在界面里点一下就行。这里补上同一套能力。
+
+    只定位一次：视频/图片序列里棋盘位置不会变，每帧都定位纯属浪费
+    （单次 14~24ms，比识别本身还贵）。
+    """
+
+    def __init__(self, game_name: str, config: dict, mode: str = "auto"):
+        """记下游戏名、配置和定位策略；真正定位要等第一帧。
+
+        Remember the game, config and policy; actual detection waits for frame one.
+        """
+        self.game_name = game_name
+        self.config = config
+        #: auto = 只在没有 quad 时定位；always = 强制重定位；never = 不定位
+        #: auto = detect only when no quad is configured; always = force re-detect; never = never detect
+        self.mode = mode
+        self.done = False
+        #: 最终用的是哪种方式：自动定位 / 手动标定 / 区域配置
+        #: which source was used: auto-detect / manual calibration / area config
+        self.source = "手动标定" if config.get("quad") else "区域配置"
+
+    def apply(self, game, frame) -> None:
+        """第一帧到来时尝试自动定位；失败则保留配置里的 quad。
+
+        Try auto-detection on the first frame; keep the configured quad on failure.
+        """
+        if self.done:
+            return
+        self.done = True
+
+        shape = DETECT_SHAPES.get(self.game_name)
+        if not shape:
+            return  # 区域类游戏没有棋盘可定位
+        if self.mode == "never":
+            return
+        if self.mode == "auto" and self.config.get("quad"):
+            # 已经手动标定过就用标定值：用户特意点过四个角，不该被覆盖
+            # a manual calibration wins: the user deliberately clicked four corners, do not override it
+            logger.info("使用配置里的手动标定 quad（要强制重定位用 --detect）")
+            return
+
+        try:
+            quad = detect_board_quad(frame, shape[0], shape[1],
+                                     tuning=self.config.get("detect"))
+        except Exception as exc:
+            logger.warning("自动定位出错，改用配置里的 quad：%s", exc)
+            return
+
+        if quad is not None:
+            game.set_quad(quad)
+            self.source = "自动定位"
+            logger.info("自动定位成功：%s", [[round(v, 3) for v in pt] for pt in quad])
+        elif not self.config.get("quad"):
+            logger.warning(
+                "没能自动定位棋盘，也没有手动标定。"
+                "先运行 python tools/calibrate.py --game %s，或用 --no-detect 关掉自动定位后手填 quad。",
+                self.game_name,
+            )
+
+
 def _analyze(game, source, timeline: Timeline, coach: Coach | None, args) -> int:
     import cv2
 
@@ -231,8 +303,10 @@ def _analyze(game, source, timeline: Timeline, coach: Coach | None, args) -> int
     last_state = None
     printed_events = 0
     final_printed = False
+    locator = _BoardLocator(game.name, game.config, mode=args.detect)
 
     for packet in source:
+        locator.apply(game, packet.image)
         last_frame = packet.image
         state = game.read(packet.image)
         event = timeline.push(state, packet.timestamp)
@@ -292,7 +366,9 @@ def _live(game, source, timeline: Timeline, args) -> int:
 
     if not isinstance(source, WindowSource):
         # 单图：读一次 / Single image: read once
+        locator = _BoardLocator(game.name, game.config, mode=args.detect)
         for packet in source:
+            locator.apply(game, packet.image)
             state = game.read(packet.image)
             print(json.dumps(state.to_dict(), ensure_ascii=False, indent=2))
             if args.save:
@@ -302,7 +378,9 @@ def _live(game, source, timeline: Timeline, args) -> int:
 
     interval = 1.0 / max(0.1, args.fps)
     last = 0.0
+    locator = _BoardLocator(game.name, game.config, mode=args.detect)
     for packet in source:
+        locator.apply(game, packet.image)
         state = game.read(packet.image)
         timeline.push(state, packet.timestamp)
         if time.time() - last >= interval:
