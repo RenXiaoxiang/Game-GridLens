@@ -7,11 +7,12 @@ from __future__ import annotations
 
 import copy
 import logging
+from pathlib import Path
 from typing import Any
 
 import numpy as np
 
-from .config import TEMPLATE_DIR
+from .config import PROJECT_ROOT, TEMPLATE_DIR
 from .schema import GameState
 from .utils import deep_merge
 
@@ -101,8 +102,23 @@ class GameAdapter:
         return errors
 
     def _template_dir(self):
+        """决定模板目录：配置项 ``templates`` 优先，缺省用适配器名。
+
+        ``templates`` 支持三种写法，按顺序尝试：
+
+        1. 绝对路径，直接用；
+        2. 相对项目根目录**且真实存在**的路径（例如 ``tests/samples``）——
+           这样生成样例时不必写死本机绝对路径；
+        3. 否则当作 ``templates/`` 下的子目录名。
+        """
         sub = self.config.get("templates", self.name)
-        return TEMPLATE_DIR / sub
+        candidate = Path(str(sub))
+        if candidate.is_absolute():
+            return candidate
+        from_root = PROJECT_ROOT / candidate
+        if from_root.is_dir():
+            return from_root
+        return TEMPLATE_DIR / candidate
 
     def read(self, frame: np.ndarray) -> GameState:  # pragma: no cover - 抽象
         """读一帧，返回统一的状态结构。子类必须实现。

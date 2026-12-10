@@ -112,6 +112,7 @@ configs/             每个游戏一份 JSON 配置
 templates/           模板图片（文件名的前半段就是标签）
 tools/
   calibrate.py       交互式标定棋盘四角 / UI 区域
+  preflight.py       推送前门禁：泄露 / 注释 / 更新记录 / README 同步 / 测试
   selftest.py        合成图自测，不需要游戏
   config_test.py     配置校验 / 图像采样 / 越界裁剪的回归测试
   make_samples.py    生成离线样例
@@ -737,6 +738,13 @@ Balatro 一局会从「攒钱建流派」走到「堆倍率冲分」，同一套
 
 ### 识别正确性回归
 
+**推送前跑一次门禁**（会顺带跑全部测试）：
+
+```bash
+python tools/preflight.py          # 泄露 / 注释 / 更新记录 / README 同步 / 编译 / 测试
+python tools/preflight.py --fast   # 只查文本类，跳过编译和测试
+```
+
 `python tools/logic_test.py`（52 项）专门盯着「算错但不报错」这类问题，每一条
 都写着修复前会得到什么错误结论：
 
@@ -989,7 +997,21 @@ Grabber（截图） → Adapter.read（识别） → GameState（JSON） → ove
 
 ## 更新记录
 
-### 本轮（性能 / 安全 / 正确性 / 界面 / 注释）
+> **约定**：每次改动在**最上面**追加一条，写清用户能感知到的变化——尤其是
+> 「以前算出错误结论、现在结果会变」的部分。只改注释可以不写。
+> 推送前用 `python tools/preflight.py` 检查这条例有没有补。
+
+### 2026-12-11 · 工作区规则与推送门禁（新增）
+
+- 新增 `tools/preflight.py`：推送前门禁——检查泄露 / 注释完整性 / 更新记录 /
+  README 同步，顺带跑编译和全部测试
+- README 的更新记录改为**累积式更新线**：每次改动在最上面追加一条
+- `templates` 配置项现在支持相对项目根目录的路径。`tools/make_samples.py`
+  以前会把 `C:\Users\<用户名>\...` 这样的本机绝对路径写进生成的样例配置，
+  虽然 `tests/samples/` 在 gitignore 里，但这类文件一旦被 `git add -f` 就会
+  把用户名推到远端；现在一律写相对路径
+
+### 2026-12-11 · 安全 / 正确性 / 界面 / 性能 / 注释（首次整理）
 
 **会改变你看到的结果**
 

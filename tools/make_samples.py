@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import sys
+import pathlib
 from pathlib import Path
 
 import cv2
@@ -20,6 +21,19 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools"))
 
 import selftest  # noqa: E402
+
+
+def _rel(path) -> str:
+    """把路径写成相对项目根的形式。
+
+    直接写 ``str(绝对路径)`` 会把本机用户名带进生成的样例配置——虽然
+    ``tests/samples/`` 在 gitignore 里，但这类文件一旦被 `git add -f`
+    就会把 ``C:\\Users\\<用户名>`` 推到远端。相对路径则和机器无关。
+    """
+    try:
+        return pathlib.Path(path).resolve().relative_to(ROOT).as_posix()
+    except ValueError:
+        return pathlib.Path(path).name
 
 
 def _dump(name: str, img, cfg: dict, out: Path) -> None:
@@ -41,10 +55,10 @@ def main() -> int:
     print("生成样例到", out)
 
     img, quad, _ = selftest.scene_xiangqi(out)
-    _dump("xiangqi", img, {"quad": quad, "out_size": [720, 800], "templates": str(out)}, out)
+    _dump("xiangqi", img, {"quad": quad, "out_size": [720, 800], "templates": _rel(out)}, out)
 
     img, quad, expected = selftest.scene_chess()
-    _dump("chess", img, {"quad": quad, "out_size": [800, 800], "templates": str(out / "none")}, out)
+    _dump("chess", img, {"quad": quad, "out_size": [800, 800], "templates": _rel(out / "none")}, out)
 
     img, quad, _ = selftest.scene_go()
     _dump("go", img, {"quad": quad, "board_size": 19, "out_size": [1024, 1024]}, out)
@@ -61,7 +75,7 @@ def main() -> int:
     _dump(
         "mahjong",
         img,
-        {"hand_slots": len(labels), "templates": str(out)},
+        {"hand_slots": len(labels), "templates": _rel(out)},
         out,
     )
 
