@@ -17,6 +17,53 @@ from gameread.i18n import LANGUAGES, STRINGS  # noqa: E402
 PLACEHOLDER = re.compile(r"\{(\w+)")
 
 
+def check_no_hardcoded_ui() -> list[tuple[str, bool, str]]:
+    """界面文件里不应再有写死的中文文案。
+
+    Guard against hardcoded Chinese UI strings creeping back in.
+
+    只查「用户能看到的调用」：messagebox、状态栏 configure(text=)、_append、
+    文字框 insert。棋子名、Boss 名这类内容数据不在此列——它们在常量表里，
+    不是直接写进这些调用。
+    """
+    import ast
+
+    cjk = re.compile(r"[\u4e00-\u9fff]")
+    ui_calls = {"showerror", "showwarning", "showinfo", "askyesno", "askokcancel"}
+    results: list[tuple[str, bool, str]] = []
+
+    for rel in ("gameread/gui.py", "gameread/gui_analysis.py"):
+        tree = ast.parse((ROOT / rel).read_text(encoding="utf-8"))
+        bad: list[str] = []
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            func = node.func
+            name = getattr(func, "attr", None) or getattr(func, "id", None)
+
+            is_msgbox = (
+                name in ui_calls
+                and isinstance(func, ast.Attribute)
+                and getattr(func.value, "id", "") == "messagebox"
+            )
+            is_configure = name == "configure" and any(
+                kw.arg == "text" for kw in node.keywords
+            )
+            is_append = name == "_append"
+            is_insert = name == "insert"
+
+            if not (is_msgbox or is_configure or is_append or is_insert):
+                continue
+            for arg in list(node.args) + [kw.value for kw in node.keywords]:
+                if isinstance(arg, ast.Constant) and isinstance(arg.value, str) \
+                        and cjk.search(arg.value):
+                    bad.append(f"{rel}:{arg.lineno} {arg.value[:40]!r}")
+
+        results.append((f"{rel} 无写死的中文界面文案", not bad, "; ".join(bad[:4])))
+
+    return results
+
+
 def main() -> int:
     problems = 0
 
@@ -48,6 +95,12 @@ def main() -> int:
 
     total = len(STRINGS)
     print(f"\n共 {total} 条 × {len(LANGUAGES)} 语言，问题 {problems} 个")
+
+    print("\n=== 界面不应有写死的中文文案 ===")
+    for name, ok, detail in check_no_hardcoded_ui():
+        problems += 0 if ok else 1
+        print(f"[{'PASS' if ok else 'FAIL'}] {name}" + (f"  {detail}" if detail else ""))
+
     return 0 if problems == 0 else 1
 
 

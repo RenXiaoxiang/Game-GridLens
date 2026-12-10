@@ -75,7 +75,11 @@ def _gomoku(state, side: str):
         )
 
     rate = ev.gomoku_win_rate(state.board, my_color)
-    metrics.append(t("an.winrate", a=f"你 {rate['mine']:.0%}", b=f"对手 {rate['theirs']:.0%}"))
+    metrics.append(
+        t("an.winrate",
+          a=t("an.who_you", rate=f"{rate['mine']:.0%}"),
+          b=t("an.who_opp", rate=f"{rate['theirs']:.0%}"))
+    )
     steps = ev.gomoku_steps_to_win(state.board, my_color)
     if steps.get("steps"):
         metrics.append(t("an.fastest_win", n=steps["steps"], reason=steps["reason"]))
@@ -176,11 +180,11 @@ def _go(state) -> list[str]:
                         engine.play(cell, r, c)
             move = engine.genmove("B")
             if move is not None:
-                metrics.append(f"KataGo 推荐：{rc_to_gtp(move[0], move[1], size)}")
+                metrics.append(t("an.kata_move", move=rc_to_gtp(move[0], move[1], size)))
             else:
-                metrics.append("KataGo：本步建议 pass")
+                metrics.append(t("an.kata_pass"))
         except Exception as exc:
-            metrics.append(f"KataGo：{str(exc)[:60]}")
+            metrics.append(t("an.kata_error", err=str(exc)[:60]))
 
     return metrics
 
@@ -224,7 +228,7 @@ def _chess_family(game: str, state):
 
 def _mahjong(state) -> list[str]:
     from .skill import mahjong as mj
-    from .skill.mahjong_tracker import WHO_CN
+    from .skill.mahjong_tracker import who_label
 
     # 注意用 is not None：1m 的索引是 0，直接 if 会被当假值过滤掉 / note the is not None: the 1m index is 0, a plain if would drop it
     hand = [c for c in (state.extra.get("hand") or []) if mj.tile_index(c) is not None]
@@ -281,7 +285,10 @@ def _mahjong(state) -> list[str]:
 
     counted = {who: len(tiles) for who, tiles in rivers.items() if tiles}
     if counted:
-        parts = "，".join(f"{WHO_CN.get(who, who)} {n} 张" for who, n in counted.items())
+        parts = t("an.river_sep").join(
+            t("an.river_item", who=who_label(who), n=n)
+            for who, n in counted.items()
+        )
         metrics.append(t("an.river", parts=parts))
 
     total_seen = sum(1 for v in rivers.values() for _ in v)
@@ -320,8 +327,8 @@ def _mortal_advice(hand, rivers, melds, dora) -> str | None:
         pai = result.get("pai") or "?"
         prob = result.get("prob")
         if isinstance(prob, (int, float)):
-            return f"Mortal 建议打 {pai}（置信 {prob:.0%}）"
-        return f"Mortal 建议打 {pai}"
+            return t("an.mortal_suggest", tile=pai, prob=f"{prob:.0%}")
+        return t("an.mortal_suggest_plain", tile=pai)
     except Exception as exc:
         # 以前是裸 except，配了 Mortal 却没建议时完全查不到原因
         # used to be a bare except, so a configured Mortal returning nothing left no clue
@@ -364,7 +371,7 @@ def _balatro(state, boss_name: str | None, baseline: dict | None):
         plans.append(
             {
                 "rank": 1,
-                "title": f"出满 5 张（期望 {blind['best_ev']} 分）",
+                "title": t("bal.best_play", ev=blind["best_ev"]),
                 "detail": blind["tips"][1],
             }
         )
@@ -405,8 +412,8 @@ def _balatro(state, boss_name: str | None, baseline: dict | None):
     if baseline:
         delta = joker_count - baseline["jokers"]
         metrics.append(
-            f"对比开局（{baseline['time']}）：小丑牌 "
-            f"{baseline['jokers']} → {joker_count}（{'+' if delta >= 0 else ''}{delta}）"
+            t("bal.baseline", time=baseline["time"], before=baseline["jokers"],
+              after=joker_count, delta=f"{'+' if delta >= 0 else ''}{delta}")
         )
 
     # 用已知牌（手牌 + 出牌区）估牌堆，算下一手能成什么牌型的概率
@@ -420,18 +427,19 @@ def _balatro(state, boss_name: str | None, baseline: dict | None):
         if odds["odds"]:
             top = odds["odds"][:3]
             metrics.append(
-                f"下一手概率（牌池 {odds['pool']} 张）："
-                + "、".join(f"{o['hand']} {o['prob']:.0%}" for o in top)
+                t("bal.next_odds", pool=odds["pool"],
+                  list="、".join(f"{o['hand']} {o['prob']:.0%}" for o in top))
             )
 
     for item in info["plays"]:
-        detail = f"{' '.join(item['cards'])} · {item['chips']} 筹码 × {item['mult']:g}"
+        detail = t("bal.play_detail", cards=" ".join(item["cards"]),
+                   chips=item["chips"], mult=f"{item['mult']:g}")
         if item.get("x_mult", 1) not in (1, 1.0):
-            detail += f" × {item['x_mult']:g} 倍乘"
+            detail = t("bal.play_xmult", detail=detail, x=f"{item['x_mult']:g}")
         plans.append(
             {
                 "rank": item["rank"],
-                "title": f"{item['hand']}　{item['score']} 分",
+                "title": t("bal.play_title", hand=item["hand"], score=item["score"]),
                 "detail": detail,
             }
         )

@@ -541,13 +541,11 @@ class GameReaderApp:
                 )
             except OSError as exc:
                 messagebox.showerror(
-                    "保存失败",
-                    f"写入配置失败：{exc}\n\n"
-                    "设置没有保存。请检查程序目录下 configs/ 的写权限，"
-                    "或把程序移到有写权限的目录。",
+                    t("msg.title.save"),
+                    t("msg.settings_save_failed", err=exc),
                     parent=win,
                 )
-                self._append(f"设置保存失败：{exc}")
+                self._append(f"{t('msg.title.save')}: {exc}")
                 return
             self._append(t("settings.saved"))
             win.destroy()
@@ -724,11 +722,12 @@ class GameReaderApp:
         if getattr(self, "auto_var", None) is not None and self.auto_var.get():
             self.auto_var.set(False)
             self._stop_auto()
-            self._append("切换了屏幕，自动跟随已关闭，需要重新勾选")
+            self._append(t("st.auto_follow_off"))
         monitor = self.current_monitor()
         if monitor:
             self.status.configure(
-                text=f"屏幕 {monitor.device}  {monitor.width}×{monitor.height}"
+                text=t("st.screen_label", device=monitor.device,
+                          width=monitor.width, height=monitor.height)
             )
 
     # ------------------------------------------------------------------ 棋种 / games
@@ -776,11 +775,7 @@ class GameReaderApp:
             self._config_trusted = False
             self._config_error = str(exc)
             logger.warning("读取 %s 配置失败: %s", game, exc)
-            self._append(
-                f"⚠ 读取 configs/{game}.json 失败：{exc}\n"
-                "  将使用默认配置继续。为免覆盖原文件，本次不保存任何标定结果。\n"
-                "  请手工检查该文件的 JSON 语法后重启。"
-            )
+            self._append(t("st.cfg_read_failed", game=game, err=exc))
         self._append(t("log.switched", game=game_label(game), mode=self._mode_text(game)))
 
         # 换游戏时重置麻将追踪，避免把上一局的牌河带过来
@@ -795,8 +790,9 @@ class GameReaderApp:
     @staticmethod
     def _mode_text(game: str) -> str:
         if game in BOARD_SHAPES:
-            return f"棋盘 {BOARD_SHAPES[game][0]}×{BOARD_SHAPES[game][1]}，自动定位"
-        return "区域识别，需先标定 areas"
+            return t("ui.mode_board", rows=BOARD_SHAPES[game][0],
+                     cols=BOARD_SHAPES[game][1])
+        return t("ui.mode_areas")
 
     def is_flipped(self) -> bool:
         """当前选的「我方」是不是对手视角（需要翻转棋盘）。
@@ -845,7 +841,7 @@ class GameReaderApp:
             self._watcher = ChangeWatcher(monitor.rect)
         except Exception as exc:
             self.auto_var.set(False)
-            messagebox.showerror("自动跟随", f"初始化失败：{exc}")
+            messagebox.showerror(t("msg.title.auto_follow"), t("msg.auto_follow_failed", err=exc))
             return
 
         self._append(t("log.auto_on"))
@@ -929,7 +925,7 @@ class GameReaderApp:
             return
         monitor = self.current_monitor()
         if monitor is None:
-            messagebox.showwarning("提示", "请先选择一个屏幕")
+            messagebox.showwarning(t("msg.title.hint"), t("msg.no_screen"))
             return
         self._busy = True
         self.btn_recognize.configure(state="disabled")
@@ -940,8 +936,8 @@ class GameReaderApp:
         try:
             started = self._recognize(monitor)
         except Exception as exc:
-            messagebox.showerror("识别失败", str(exc))
-            self._append(f"识别失败：{exc}")
+            messagebox.showerror(t("msg.title.recognize"), str(exc))
+            self._append(f"{t('msg.title.recognize')}: {exc}")
         finally:
             # 提前 return（没找到棋盘 / 缺区域配置）时在这里收尾；
             # 正常路径由异步分析的回调负责解除 busy
@@ -985,7 +981,7 @@ class GameReaderApp:
         game = self.current_game()
         detect_ms = 0.0
         quad = None
-        source = "区域配置"
+        source = t("st.source_areas")
 
         if game in BOARD_SHAPES:
             det_rows, det_cols = DETECT_SHAPES.get(game, BOARD_SHAPES[game])
@@ -995,24 +991,18 @@ class GameReaderApp:
                 frame, det_rows, det_cols, tuning=self.config.get("detect")
             )
             detect_ms = (time.time() - t1) * 1000.0
-            source = "自动定位"
+            source = t("st.source_auto")
             if quad is None:
                 quad = self.config.get("quad")
-                source = "手动标定"
+                source = t("st.source_manual")
             if quad is None:
                 self.status.configure(text=t("status.no_board"))
-                self._append(
-                    "\n✗ 没能自动找到棋盘，也没有手动标定。\n"
-                    "  办法：点「手动标定」，在那张截图上点四个角。"
-                )
+                self._append(t("st.no_board"))
                 return False
         else:
             if not self.config.get("areas"):
                 self.status.configure(text=t("status.no_areas"))
-                self._append(
-                    "\n✗ 这个游戏需要区域配置（configs/<游戏>.json 里的 areas）。\n"
-                    "  办法：点「手动标定」，它会让你逐个框选手牌/牌河等区域。"
-                )
+                self._append(t("st.no_areas"))
                 return False
 
         cfg = dict(self.config)
@@ -1080,15 +1070,14 @@ class GameReaderApp:
         self._report(state, source, detect_ms, total_ms, None)
 
         if not state.ok:
-            done_text = f"识别不完整（{total_ms:.0f}ms）：{'; '.join(state.errors[:2])}"
+            done_text = t("st.recog_incomplete", ms=f"{total_ms:.0f}",
+                          err="; ".join(state.errors[:2]))
         else:
-            done_text = (
-                f"识别完成 {total_ms:.0f}ms（截图 {(t1 - t0) * 1000:.0f} / "
-                f"定位 {detect_ms:.0f}）"
-            )
+            done_text = t("st.recog_done", ms=f"{total_ms:.0f}",
+                          shot=f"{(t1 - t0) * 1000:.0f}", detect=f"{detect_ms:.0f}")
         # 分析跑完要恢复成这句，所以先留一份「已完工」文案，别把"正在分析…"也带进去
         # analysis must restore this text, so keep a "done" copy and leave out "analyzing…"
-        pending_text = f"{done_text}，正在分析…" if state.ok else done_text
+        pending_text = t("st.analyzing", text=done_text) if state.ok else done_text
         self.status.configure(text=pending_text)
 
         self._start_analysis(game, state, frame, quad, done_text)
@@ -1159,18 +1148,20 @@ class GameReaderApp:
         box.insert("end", f"{game_label(game)} · {side}\n", "good")
         box.insert(
             "end",
-            f"{source}  {detect_ms:.0f}ms · 总计 {total_ms:.0f}ms\n\n",
+            t("ui.timing", source=source, detect=f"{detect_ms:.0f}",
+              total=f"{total_ms:.0f}") + "\n\n",
             "dim",
         )
 
         if game in ("gomoku", "go"):
             black = extra.get("black_stones", 0)
             white = extra.get("white_stones", 0)
-            box.insert("end", f"黑 {black} 子 / 白 {white} 子\n")
+            box.insert("end", t("ui.stones", black=black, white=white) + "\n")
             if game == "gomoku" and extra.get("winner"):
                 box.insert("end", f"★ {extra['win_reason']}\n", "star")
-            turn = "黑棋" if (black + white) % 2 == 0 else "白棋"
-            box.insert("end", f"该{turn}走{'（你）' if turn == side else '（对手）'}\n\n")
+            turn = t("ui.color_black") if (black + white) % 2 == 0 else t("ui.color_white")
+            who = t("ui.who_you") if turn == side else t("ui.who_opp")
+            box.insert("end", t("ui.turn_move", turn=turn, who=who) + "\n\n")
         # 多帧融合的「不可靠格子」以前算完就丢，界面上看不到任何融合效果
         # fusion's unreliable cells used to be dropped, so no fusion effect reached the UI
         if extra.get("fusion_frames"):
@@ -1182,9 +1173,9 @@ class GameReaderApp:
                 box.insert("end", t("ui.fusion_ok") + "\n", "good")
 
         if game in ("xiangqi", "chess"):
-            box.insert("end", f"棋子 {extra.get('piece_count', 0)} 个\n")
+            box.insert("end", t("ui.pieces", n=extra.get("piece_count", 0)) + "\n")
             if extra.get("uncertain_cells"):
-                box.insert("end", f"⚠ {extra['uncertain_cells']} 格没认出\n", "warn")
+                box.insert("end", t("ui.uncertain", n=extra["uncertain_cells"]) + "\n", "warn")
             if game == "xiangqi" and getattr(self, "_last_opening", ""):
                 box.insert("end", self._last_opening + "\n")
             if state.fen:
@@ -1197,9 +1188,9 @@ class GameReaderApp:
             box.insert("end", t("ui.hand_count", n=len(hand)) + "\n")
             box.insert("end", " ".join(hand) + "\n", "dim")
             if melds:
-                box.insert("end", f"副露：{' '.join(melds)}\n")
+                box.insert("end", t("ui.melds", list=" ".join(melds)) + "\n")
             if dora:
-                box.insert("end", f"宝牌指示：{' '.join(dora)}\n")
+                box.insert("end", t("ui.dora", list=" ".join(dora)) + "\n")
             if "?" in hand:
                 box.insert("end", "\n" + t("ui.no_hand_template") + "\n", "warn")
             box.insert("end", "\n")
@@ -1244,7 +1235,7 @@ class GameReaderApp:
             if len(known) >= 2:
                 from .skill.poker import evaluate
 
-                box.insert("end", f"\n当前牌型：{evaluate(known)['name']}\n")
+                box.insert("end", "\n" + t("ui.current_hand", hand=evaluate(known)["name"]) + "\n")
             box.insert("end", "\n")
 
         board = self._board_text(state)
@@ -1280,10 +1271,10 @@ class GameReaderApp:
             if not metrics and not plans:
                 box.insert("end", t("an.no_suggestion") + "\n", "detail")
                 if state.game == "go":
-                    box.insert("end", "围棋胜率靠估算，接 KataGo 会更准（--engine）。\n", "detail")
+                    box.insert("end", t("an.hint_engine_go") + "\n", "detail")
                 elif state.game in ("xiangqi", "chess"):
                     box.insert(
-                        "end", "中残局的多步变化要接 Pikafish / Stockfish（--engine）。\n", "detail"
+                        "end", t("an.hint_engine_chess") + "\n", "detail"
                     )
         box.configure(state="disabled")
 
@@ -1379,15 +1370,13 @@ class GameReaderApp:
         """
         monitor = self.current_monitor()
         if monitor is None:
-            messagebox.showwarning("提示", "请先选择一个屏幕")
+            messagebox.showwarning(t("msg.title.hint"), t("msg.no_screen"))
             return
 
         if not self._config_trusted:
             messagebox.showerror(
-                "不能保存",
-                "这个游戏的配置文件读取失败，为避免覆盖原文件，标定结果不会保存。\n\n"
-                f"原因：{self._config_error}\n\n"
-                "请先修好 configs/ 下的 JSON（或删掉它让程序重建）再重新标定。",
+                t("msg.title.cannot_save"),
+                t("msg.calib_cfg_untrusted", err=self._config_error),
             )
             return
 
@@ -1395,10 +1384,10 @@ class GameReaderApp:
             with Grabber(backend="auto", region=monitor.rect) as grabber:
                 frame = grabber.grab()
         except Exception as exc:
-            messagebox.showerror("标定失败", f"截屏失败：{exc}")
+            messagebox.showerror(t("msg.title.calibrate"), t("msg.screenshot_failed", err=exc))
             return
         if frame is None:
-            messagebox.showerror("标定失败", "截屏返回空帧，请确认目标窗口没有被最小化。")
+            messagebox.showerror(t("msg.title.calibrate"), t("msg.empty_frame"))
             return
 
         self.status.configure(text=t("status.calibrating"))
@@ -1410,7 +1399,7 @@ class GameReaderApp:
             try:
                 quad = pick_quad(frame)
             except Exception as exc:
-                messagebox.showerror("标定失败", f"标定窗口出错：{exc}")
+                messagebox.showerror(t("msg.title.calibrate"), t("msg.calib_window_error", err=exc))
                 return
             if quad is None:
                 self.status.configure(text=t("status.cancelled"))
@@ -1428,7 +1417,7 @@ class GameReaderApp:
                 try:
                     picked = pick_area(frame, f"{game} / {key}")
                 except Exception as exc:
-                    messagebox.showerror("标定失败", f"标定窗口出错：{exc}")
+                    messagebox.showerror(t("msg.title.calibrate"), t("msg.calib_window_error", err=exc))
                     return
                 if picked is None:
                     # 用户取消了这个区域，保留原值继续问下一个 / user cancelled this region; keep the old value and ask for the next one
@@ -1444,16 +1433,16 @@ class GameReaderApp:
         except OSError as exc:
             self.status.configure(text=t("status.cancelled"))
             messagebox.showerror(
-                "保存失败", f"写入配置失败：{exc}\n\n标定结果未保存，请检查目录权限。"
+                t("msg.title.save"), t("msg.calib_not_saved", err=exc)
             )
             return
 
-        self.status.configure(text=f"标定已保存 {path}")
-        self._append(f"手动标定完成：{path}")
+        self.status.configure(text=t("st.calib_saved", path=path))
+        self._append(t("st.calib_done", path=path))
 
     def _record_baseline(self) -> None:
         if self._last_state is None or self._last_state.game != "balatro":
-            messagebox.showinfo("提示", "先识别一次小丑牌画面")
+            messagebox.showinfo(t("msg.title.hint"), t("msg.need_balatro_first"))
             return
         extra = self._last_state.extra or {}
         self._balatro_baseline = {
@@ -1462,8 +1451,8 @@ class GameReaderApp:
             "time": datetime.now().strftime("%m-%d %H:%M"),
         }
         self._append(
-            f"已记录开局基准：小丑牌 {self._balatro_baseline['jokers']} 张，"
-            f"手牌 {self._balatro_baseline['hand']} 张"
+            t("st.baseline_recorded", jokers=self._balatro_baseline["jokers"],
+              hand=self._balatro_baseline["hand"])
         )
 
     def _save_snapshot(self) -> None:
@@ -1483,7 +1472,7 @@ class GameReaderApp:
         gets a false "saved".
         """
         if self._last_frame is None:
-            messagebox.showinfo("提示", "先识别一次再保存")
+            messagebox.showinfo(t("msg.title.hint"), t("msg.need_recognize_first"))
             return
 
         from .settings import PROJECT_ROOT
@@ -1492,7 +1481,7 @@ class GameReaderApp:
         try:
             out_dir.mkdir(parents=True, exist_ok=True)
         except OSError as exc:
-            messagebox.showerror("保存失败", f"无法创建目录 {out_dir}：{exc}")
+            messagebox.showerror(t("msg.title.save"), t("msg.mkdir_failed", path=out_dir, err=exc))
             return
 
         # 精确到毫秒，避免同一秒连点两次互相覆盖 / keep milliseconds so two clicks in the same second do not overwrite each other
@@ -1508,18 +1497,17 @@ class GameReaderApp:
         try:
             ok = bool(cv2.imwrite(str(path), canvas))
         except Exception as exc:
-            messagebox.showerror("保存失败", f"写入图片失败：{exc}")
+            messagebox.showerror(t("msg.title.save"), t("msg.imwrite_failed", err=exc))
             return
         if not ok:
             messagebox.showerror(
-                "保存失败",
-                f"写入图片失败（{path}）。请检查目录写权限，"
-                "或路径里有没有特殊字符。",
+                t("msg.title.save"),
+                t("msg.imwrite_failed_path", path=path),
             )
             return
 
-        self.status.configure(text=f"已保存 {path}")
-        self._append(f"已保存截图：{path}")
+        self.status.configure(text=t("st.saved", path=path))
+        self._append(t("st.snapshot_saved", path=path))
 
     def on_close(self) -> None:
         """关窗口时把后台资源收干净。

@@ -739,4 +739,358 @@ STRINGS: dict[str, dict[str, str]] = {
         "ru": "Мультикадр выключен", "fr": "Multi-images désactivé",
         "de": "Mehrbild aus", "it": "Multi-frame disattivato",
     },
+    "msg.title.hint": {
+        "zh": '提示', "en": 'Notice', "ja": 'お知らせ',
+        "ru": 'Уведомление', "fr": 'Information', "de": 'Hinweis',
+        "it": 'Avviso',
+    },
+    "msg.title.recognize": {
+        "zh": '识别失败', "en": 'Recognition failed', "ja": '認識に失敗',
+        "ru": 'Ошибка распознавания', "fr": 'Échec de la reconnaissance', "de": 'Erkennung fehlgeschlagen',
+        "it": 'Riconoscimento fallito',
+    },
+    "msg.title.calibrate": {
+        "zh": '标定失败', "en": 'Calibration failed', "ja": 'キャリブレーション失敗',
+        "ru": 'Ошибка калибровки', "fr": 'Échec de la calibration', "de": 'Kalibrierung fehlgeschlagen',
+        "it": 'Calibrazione fallita',
+    },
+    "msg.title.save": {
+        "zh": '保存失败', "en": 'Save failed', "ja": '保存に失敗',
+        "ru": 'Ошибка сохранения', "fr": "Échec de l'enregistrement", "de": 'Speichern fehlgeschlagen',
+        "it": 'Salvataggio fallito',
+    },
+    "msg.title.cannot_save": {
+        "zh": '不能保存', "en": 'Cannot save', "ja": '保存できません',
+        "ru": 'Сохранение невозможно', "fr": 'Enregistrement impossible', "de": 'Speichern nicht möglich',
+        "it": 'Salvataggio impossibile',
+    },
+    "msg.title.auto_follow": {
+        "zh": '自动跟随', "en": 'Auto follow', "ja": '自動追従',
+        "ru": 'Автослежение', "fr": 'Suivi automatique', "de": 'Automatisches Folgen',
+        "it": 'Segui automatico',
+    },
+    "msg.no_screen": {
+        "zh": '请先选择一个屏幕', "en": 'Please select a screen first', "ja": '先に画面を選択してください',
+        "ru": 'Сначала выберите экран', "fr": "Choisissez d'abord un écran", "de": 'Bitte zuerst einen Bildschirm wählen',
+        "it": 'Scegli prima uno schermo',
+    },
+    "msg.auto_follow_failed": {
+        "zh": '初始化失败：{err}', "en": 'Initialization failed: {err}', "ja": '初期化に失敗：{err}',
+        "ru": 'Ошибка инициализации: {err}', "fr": "Échec de l'initialisation : {err}", "de": 'Initialisierung fehlgeschlagen: {err}',
+        "it": 'Inizializzazione fallita: {err}',
+    },
+    "msg.base_url_empty": {
+        "zh": 'base_url 为空', "en": 'base_url is empty', "ja": 'base_url が空です',
+        "ru": 'base_url пуст', "fr": 'base_url est vide', "de": 'base_url ist leer',
+        "it": 'base_url è vuoto',
+    },
+    "msg.settings_save_failed": {
+        "zh": '写入配置失败：{err}\n\n设置没有保存。请检查程序目录下 configs/ 的写权限，或把程序移到有写权限的目录。', "en": 'Failed to write the config: {err}\n\nSettings were not saved. Check write permission on configs/ next to the program, or move the program somewhere writable.', "ja": '設定の書き込みに失敗：{err}\n\n設定は保存されていません。プログラム横の configs/ の書き込み権限を確認するか、書き込み可能な場所へ移動してください。',
+        "ru": 'Не удалось записать конфигурацию: {err}\n\nНастройки не сохранены. Проверьте права на запись в configs/ рядом с программой или перенесите программу.', "fr": "Échec de l'écriture de la configuration : {err}\n\nLes réglages n'ont pas été enregistrés. Vérifiez les droits d'écriture sur configs/ à côté du programme, ou déplacez-le.", "de": 'Konfiguration konnte nicht geschrieben werden: {err}\n\nEinstellungen wurden nicht gespeichert. Schreibrechte auf configs/ neben dem Programm prüfen oder das Programm verschieben.',
+        "it": 'Scrittura della configurazione non riuscita: {err}\n\nLe impostazioni non sono state salvate. Controlla i permessi di scrittura su configs/ accanto al programma, o spostalo.',
+    },
+    "msg.screenshot_failed": {
+        "zh": '截屏失败：{err}', "en": 'Screen capture failed: {err}', "ja": '画面キャプチャに失敗：{err}',
+        "ru": 'Не удалось захватить экран: {err}', "fr": "Échec de la capture d'écran : {err}", "de": 'Bildschirmaufnahme fehlgeschlagen: {err}',
+        "it": 'Cattura schermo fallita: {err}',
+    },
+    "msg.empty_frame": {
+        "zh": '截屏返回空帧，请确认目标窗口没有被最小化。', "en": 'Screen capture returned an empty frame. Make sure the target window is not minimized.', "ja": '空のフレームが返りました。対象ウィンドウが最小化されていないか確認してください。',
+        "ru": 'Получен пустой кадр. Убедитесь, что целевое окно не свёрнуто.', "fr": "La capture a renvoyé une image vide. Vérifiez que la fenêtre cible n'est pas réduite.", "de": 'Die Aufnahme lieferte ein leeres Bild. Prüfen Sie, ob das Zielfenster minimiert ist.',
+        "it": 'La cattura ha restituito un frame vuoto. Verifica che la finestra non sia ridotta a icona.',
+    },
+    "msg.calib_window_error": {
+        "zh": '标定窗口出错：{err}', "en": 'Calibration window error: {err}', "ja": 'キャリブレーション画面のエラー：{err}',
+        "ru": 'Ошибка окна калибровки: {err}', "fr": 'Erreur de la fenêtre de calibration : {err}', "de": 'Fehler im Kalibrierfenster: {err}',
+        "it": 'Errore della finestra di calibrazione: {err}',
+    },
+    "msg.calib_cfg_untrusted": {
+        "zh": '这个游戏的配置文件读取失败，为避免覆盖原文件，标定结果不会保存。\n\n原因：{err}\n\n请先修好 configs/ 下的 JSON（或删掉它让程序重建）再重新标定。', "en": "This game's config file could not be read. To avoid overwriting it, the calibration will not be saved.\n\nReason: {err}\n\nFix the JSON under configs/ (or delete it so the program recreates it), then calibrate again.", "ja": 'このゲームの設定ファイルを読み込めませんでした。上書きを避けるため、キャリブレーション結果は保存しません。\n\n理由：{err}\n\nconfigs/ の JSON を修正（または削除して再生成）してから、もう一度実行してください。',
+        "ru": 'Не удалось прочитать конфигурацию этой игры. Чтобы не перезаписать файл, результат калибровки не сохраняется.\n\nПричина: {err}\n\nИсправьте JSON в configs/ (или удалите его, чтобы программа создала заново) и повторите калибровку.', "fr": "Le fichier de configuration de ce jeu n'a pas pu être lu. Pour éviter de l'écraser, la calibration ne sera pas enregistrée.\n\nCause : {err}\n\nCorrigez le JSON dans configs/ (ou supprimez-le pour qu'il soit recréé), puis recalibrez.", "de": 'Die Konfigurationsdatei dieses Spiels konnte nicht gelesen werden. Um sie nicht zu überschreiben, wird die Kalibrierung nicht gespeichert.\n\nGrund: {err}\n\nReparieren Sie das JSON unter configs/ (oder löschen Sie es, damit es neu erzeugt wird) und kalibrieren Sie erneut.',
+        "it": 'Impossibile leggere il file di configurazione di questo gioco. Per non sovrascriverlo, la calibrazione non verrà salvata.\n\nMotivo: {err}\n\nCorreggi il JSON in configs/ (o eliminalo perché venga ricreato) e ripeti la calibrazione.',
+    },
+    "msg.calib_not_saved": {
+        "zh": '写入配置失败：{err}\n\n标定结果未保存，请检查目录权限。', "en": 'Failed to write the config: {err}\n\nThe calibration was not saved. Check directory permissions.', "ja": '設定の書き込みに失敗：{err}\n\nキャリブレーション結果は保存されていません。ディレクトリの権限を確認してください。',
+        "ru": 'Не удалось записать конфигурацию: {err}\n\nРезультат калибровки не сохранён. Проверьте права на каталог.', "fr": "Échec de l'écriture de la configuration : {err}\n\nLa calibration n'a pas été enregistrée. Vérifiez les droits du dossier.", "de": 'Konfiguration konnte nicht geschrieben werden: {err}\n\nDie Kalibrierung wurde nicht gespeichert. Prüfen Sie die Ordnerrechte.',
+        "it": 'Scrittura della configurazione non riuscita: {err}\n\nLa calibrazione non è stata salvata. Controlla i permessi della cartella.',
+    },
+    "msg.mkdir_failed": {
+        "zh": '无法创建目录 {path}：{err}', "en": 'Cannot create directory {path}: {err}', "ja": 'ディレクトリを作成できません {path}：{err}',
+        "ru": 'Не удалось создать каталог {path}: {err}', "fr": 'Impossible de créer le dossier {path} : {err}', "de": 'Ordner {path} kann nicht erstellt werden: {err}',
+        "it": 'Impossibile creare la cartella {path}: {err}',
+    },
+    "msg.imwrite_failed": {
+        "zh": '写入图片失败：{err}', "en": 'Failed to write the image: {err}', "ja": '画像の書き込みに失敗：{err}',
+        "ru": 'Не удалось записать изображение: {err}', "fr": "Échec de l'écriture de l'image : {err}", "de": 'Bild konnte nicht geschrieben werden: {err}',
+        "it": "Scrittura dell'immagine non riuscita: {err}",
+    },
+    "msg.imwrite_failed_path": {
+        "zh": '写入图片失败（{path}）。请检查目录写权限，或路径里有没有特殊字符。', "en": 'Failed to write the image ({path}). Check write permission, or for special characters in the path.', "ja": '画像の書き込みに失敗（{path}）。書き込み権限、またはパスの特殊文字を確認してください。',
+        "ru": 'Не удалось записать изображение ({path}). Проверьте права на запись и спецсимволы в пути.', "fr": "Échec de l'écriture de l'image ({path}). Vérifiez les droits d'écriture ou les caractères spéciaux du chemin.", "de": 'Bild konnte nicht geschrieben werden ({path}). Schreibrechte oder Sonderzeichen im Pfad prüfen.',
+        "it": "Scrittura dell'immagine non riuscita ({path}). Controlla i permessi o eventuali caratteri speciali.",
+    },
+    "msg.need_recognize_first": {
+        "zh": '先识别一次再保存', "en": 'Recognize once before saving', "ja": '先に一度認識してください',
+        "ru": 'Сначала выполните распознавание', "fr": "Lancez d'abord une reconnaissance", "de": 'Bitte zuerst einmal erkennen',
+        "it": 'Prima esegui un riconoscimento',
+    },
+    "msg.need_balatro_first": {
+        "zh": '先识别一次小丑牌画面', "en": 'Recognize a Balatro screen first', "ja": '先にバラトロの画面を認識してください',
+        "ru": 'Сначала распознайте экран Balatro', "fr": "Reconnaissez d'abord un écran Balatro", "de": 'Bitte zuerst einen Balatro-Bildschirm erkennen',
+        "it": 'Prima riconosci una schermata Balatro',
+    },
+    "st.recog_incomplete": {
+        "zh": '识别不完整（{ms}ms）：{err}', "en": 'Incomplete recognition ({ms}ms): {err}', "ja": '認識が不完全（{ms}ms）：{err}',
+        "ru": 'Распознавание неполное ({ms}мс): {err}', "fr": 'Reconnaissance incomplète ({ms}ms) : {err}', "de": 'Erkennung unvollständig ({ms}ms): {err}',
+        "it": 'Riconoscimento incompleto ({ms}ms): {err}',
+    },
+    "st.recog_done": {
+        "zh": '识别完成 {ms}ms（截图 {shot} / 定位 {detect}）', "en": 'Recognized in {ms}ms (capture {shot} / locate {detect})', "ja": '認識完了 {ms}ms（キャプチャ {shot} / 位置検出 {detect}）',
+        "ru": 'Распознано за {ms}мс (захват {shot} / поиск {detect})', "fr": 'Reconnu en {ms}ms (capture {shot} / localisation {detect})', "de": 'Erkannt in {ms}ms (Aufnahme {shot} / Suche {detect})',
+        "it": 'Riconosciuto in {ms}ms (cattura {shot} / ricerca {detect})',
+    },
+    "st.analyzing": {
+        "zh": '{text}，正在分析…', "en": '{text}, analyzing…', "ja": '{text}、分析中…',
+        "ru": '{text}, идёт анализ…', "fr": '{text}, analyse en cours…', "de": '{text}, Analyse läuft…',
+        "it": '{text}, analisi in corso…',
+    },
+    "st.no_board": {
+        "zh": '\n✗ 没能自动找到棋盘，也没有手动标定。\n  办法：点「手动标定」，在那张截图上点四个角。', "en": '\n✗ Could not locate the board automatically, and there is no manual calibration.\n  Fix: click Calibrate and pick the four corners on that screenshot.', "ja": '\n✗ 盤面を自動検出できず、手動キャリブレーションもありません。\n  対処：「キャリブレーション」を押し、その画面で四隅をクリックしてください。',
+        "ru": '\n✗ Не удалось найти доску автоматически, ручной калибровки тоже нет.\n  Что делать: нажмите «Калибровка» и укажите четыре угла на снимке.', "fr": '\n✗ Plateau introuvable automatiquement, et aucune calibration manuelle.\n  Solution : cliquez sur « Calibrer » et désignez les quatre coins.', "de": '\n✗ Brett nicht automatisch gefunden und keine manuelle Kalibrierung.\n  Lösung: auf „Kalibrieren“ klicken und die vier Ecken markieren.',
+        "it": '\n✗ Impossibile trovare la scacchiera automaticamente e nessuna calibrazione manuale.\n  Soluzione: premi «Calibra» e indica i quattro angoli.',
+    },
+    "st.no_areas": {
+        "zh": '\n✗ 这个游戏需要区域配置（configs/<游戏>.json 里的 areas）。\n  办法：点「手动标定」，它会让你逐个框选手牌/牌河等区域。', "en": '\n✗ This game needs area config (areas in configs/<game>.json).\n  Fix: click Calibrate — it will ask you to box the hand, river and other areas one by one.', "ja": '\n✗ このゲームには領域設定が必要です（configs/<ゲーム>.json の areas）。\n  対処：「キャリブレーション」で手牌や牌河などの領域を順に囲んでください。',
+        "ru": '\n✗ Этой игре нужна настройка областей (areas в configs/<game>.json).\n  Что делать: нажмите «Калибровка» и по очереди обведите руку, реку и другие области.', "fr": '\n✗ Ce jeu nécessite une configuration de zones (areas dans configs/<jeu>.json).\n  Solution : cliquez sur « Calibrer » et encadrez la main, la rivière, etc.', "de": '\n✗ Dieses Spiel braucht Bereichskonfiguration (areas in configs/<Spiel>.json).\n  Lösung: auf „Kalibrieren“ klicken und Hand, Fluss usw. nacheinander einrahmen.',
+        "it": '\n✗ Questo gioco richiede la configurazione delle aree (areas in configs/<gioco>.json).\n  Soluzione: premi «Calibra» e inquadra mano, fiume e altre aree.',
+    },
+    "st.auto_follow_off": {
+        "zh": '切换了屏幕，自动跟随已关闭，需要重新勾选', "en": 'Screen changed, auto follow was turned off — tick it again', "ja": '画面を切り替えたため自動追従を解除しました。再度チェックしてください',
+        "ru": 'Экран изменён, автослежение отключено — включите снова', "fr": 'Écran changé, le suivi automatique a été désactivé — recochez-le', "de": 'Bildschirm gewechselt, automatisches Folgen wurde ausgeschaltet — bitte erneut aktivieren',
+        "it": 'Schermo cambiato, il segui automatico è stato disattivato — riattivalo',
+    },
+    "st.cfg_read_failed": {
+        "zh": '⚠ 读取 configs/{game}.json 失败：{err}\n  将使用默认配置继续。为免覆盖原文件，本次不保存任何标定结果。\n  请手工检查该文件的 JSON 语法后重启。', "en": '⚠ Failed to read configs/{game}.json: {err}\n  Continuing with defaults. To avoid overwriting the file, no calibration will be saved.\n  Check the JSON syntax and restart.', "ja": '⚠ configs/{game}.json の読み込みに失敗：{err}\n  既定値で続行します。上書きを避けるため、キャリブレーション結果は保存しません。\n  JSON の文法を確認して再起動してください。',
+        "ru": '⚠ Не удалось прочитать configs/{game}.json: {err}\n  Продолжаем со значениями по умолчанию. Чтобы не перезаписать файл, калибровка не сохраняется.\n  Проверьте синтаксис JSON и перезапустите.', "fr": '⚠ Échec de lecture de configs/{game}.json : {err}\n  Poursuite avec les valeurs par défaut. Pour ne pas écraser le fichier, aucune calibration ne sera enregistrée.\n  Vérifiez la syntaxe JSON puis redémarrez.', "de": '⚠ configs/{game}.json konnte nicht gelesen werden: {err}\n  Es geht mit Standardwerten weiter. Um die Datei nicht zu überschreiben, wird keine Kalibrierung gespeichert.\n  JSON-Syntax prüfen und neu starten.',
+        "it": '⚠ Lettura di configs/{game}.json non riuscita: {err}\n  Si continua con i valori predefiniti. Per non sovrascrivere il file, nessuna calibrazione verrà salvata.\n  Controlla la sintassi JSON e riavvia.',
+    },
+    "st.saved": {
+        "zh": '已保存 {path}', "en": 'Saved {path}', "ja": '保存しました {path}',
+        "ru": 'Сохранено {path}', "fr": 'Enregistré : {path}', "de": 'Gespeichert: {path}',
+        "it": 'Salvato: {path}',
+    },
+    "st.snapshot_saved": {
+        "zh": '已保存截图：{path}', "en": 'Screenshot saved: {path}', "ja": 'スクリーンショットを保存：{path}',
+        "ru": 'Снимок сохранён: {path}', "fr": 'Capture enregistrée : {path}', "de": 'Screenshot gespeichert: {path}',
+        "it": 'Screenshot salvato: {path}',
+    },
+    "st.calib_saved": {
+        "zh": '标定已保存 {path}', "en": 'Calibration saved {path}', "ja": 'キャリブレーションを保存 {path}',
+        "ru": 'Калибровка сохранена {path}', "fr": 'Calibration enregistrée {path}', "de": 'Kalibrierung gespeichert {path}',
+        "it": 'Calibrazione salvata {path}',
+    },
+    "st.calib_done": {
+        "zh": '手动标定完成：{path}', "en": 'Manual calibration done: {path}', "ja": '手動キャリブレーション完了：{path}',
+        "ru": 'Ручная калибровка выполнена: {path}', "fr": 'Calibration manuelle terminée : {path}', "de": 'Manuelle Kalibrierung fertig: {path}',
+        "it": 'Calibrazione manuale completata: {path}',
+    },
+    "st.baseline_recorded": {
+        "zh": '已记录开局基准：小丑牌 {jokers} 张，手牌 {hand} 张', "en": 'Baseline recorded: {jokers} jokers, {hand} cards in hand', "ja": '開始時点を記録：ジョーカー {jokers} 枚、手札 {hand} 枚',
+        "ru": 'Базовая линия записана: джокеров {jokers}, карт в руке {hand}', "fr": 'Référence enregistrée : {jokers} jokers, {hand} cartes en main', "de": 'Ausgangswert notiert: {jokers} Joker, {hand} Karten auf der Hand',
+        "it": 'Riferimento registrato: {jokers} jolly, {hand} carte in mano',
+    },
+    "st.source_auto": {
+        "zh": '自动定位', "en": 'auto-located', "ja": '自動検出',
+        "ru": 'автоопределение', "fr": 'localisation auto', "de": 'automatisch gefunden',
+        "it": 'localizzazione auto',
+    },
+    "st.source_manual": {
+        "zh": '手动标定', "en": 'manual calibration', "ja": '手動キャリブレーション',
+        "ru": 'ручная калибровка', "fr": 'calibration manuelle', "de": 'manuelle Kalibrierung',
+        "it": 'calibrazione manuale',
+    },
+    "st.source_areas": {
+        "zh": '区域配置', "en": 'area config', "ja": '領域設定',
+        "ru": 'настройка областей', "fr": 'zones configurées', "de": 'Bereichskonfiguration',
+        "it": 'aree configurate',
+    },
+    "ui.mode_board": {
+        "zh": '棋盘 {rows}×{cols}，自动定位', "en": 'Board {rows}×{cols}, auto-located', "ja": '盤面 {rows}×{cols}、自動検出',
+        "ru": 'Доска {rows}×{cols}, автоопределение', "fr": 'Plateau {rows}×{cols}, localisation auto', "de": 'Brett {rows}×{cols}, automatisch gefunden',
+        "it": 'Scacchiera {rows}×{cols}, localizzazione auto',
+    },
+    "ui.mode_areas": {
+        "zh": '区域识别，需先标定 areas', "en": 'Area mode — configure areas first', "ja": '領域認識（先に areas を設定）',
+        "ru": 'Режим областей — сначала настройте areas', "fr": "Mode zones — configurez d'abord les areas", "de": 'Bereichsmodus — zuerst areas konfigurieren',
+        "it": 'Modalità aree — configura prima le areas',
+    },
+    "ui.timing": {
+        "zh": '{source}  {detect}ms · 总计 {total}ms', "en": '{source}  {detect}ms · total {total}ms', "ja": '{source}  {detect}ms · 合計 {total}ms',
+        "ru": '{source}  {detect}мс · всего {total}мс', "fr": '{source}  {detect}ms · total {total}ms', "de": '{source}  {detect}ms · gesamt {total}ms',
+        "it": '{source}  {detect}ms · totale {total}ms',
+    },
+    "ui.stones": {
+        "zh": '黑 {black} 子 / 白 {white} 子', "en": 'Black {black} / White {white}', "ja": '黒 {black} 子 / 白 {white} 子',
+        "ru": 'Чёрных {black} / белых {white}', "fr": 'Noirs {black} / blancs {white}', "de": 'Schwarz {black} / Weiß {white}',
+        "it": 'Neri {black} / bianchi {white}',
+    },
+    "ui.turn_move": {
+        "zh": '该{turn}走{who}', "en": '{turn} to move{who}', "ja": '{turn}の番{who}',
+        "ru": 'Ход {turn}{who}', "fr": '{turn} au trait{who}', "de": '{turn} am Zug{who}',
+        "it": '{turn} al tratto{who}',
+    },
+    "ui.who_you": {
+        "zh": '（你）', "en": ' (you)', "ja": '（あなた）',
+        "ru": ' (вы)', "fr": ' (vous)', "de": ' (Sie)',
+        "it": ' (tu)',
+    },
+    "ui.who_opp": {
+        "zh": '（对手）', "en": ' (opponent)', "ja": '（相手）',
+        "ru": ' (соперник)', "fr": ' (adversaire)', "de": ' (Gegner)',
+        "it": ' (avversario)',
+    },
+    "ui.pieces": {
+        "zh": '棋子 {n} 个', "en": '{n} pieces', "ja": '駒 {n} 個',
+        "ru": 'Фигур: {n}', "fr": '{n} pièces', "de": '{n} Figuren',
+        "it": '{n} pezzi',
+    },
+    "ui.uncertain": {
+        "zh": '⚠ {n} 格没认出', "en": '⚠ {n} cells unrecognized', "ja": '⚠ {n} マス未認識',
+        "ru": '⚠ Не распознано клеток: {n}', "fr": '⚠ {n} cases non reconnues', "de": '⚠ {n} Felder nicht erkannt',
+        "it": '⚠ {n} caselle non riconosciute',
+    },
+    "ui.melds": {
+        "zh": '副露：{list}', "en": 'Melds: {list}', "ja": '副露：{list}',
+        "ru": 'Мелды: {list}', "fr": 'Combinaisons : {list}', "de": 'Meld: {list}',
+        "it": 'Combinazioni: {list}',
+    },
+    "ui.dora": {
+        "zh": '宝牌指示：{list}', "en": 'Dora indicators: {list}', "ja": 'ドラ表示：{list}',
+        "ru": 'Индикаторы дор: {list}', "fr": 'Indicateurs de dora : {list}', "de": 'Dora-Anzeiger: {list}',
+        "it": 'Indicatori dora: {list}',
+    },
+    "ui.current_hand": {
+        "zh": '当前牌型：{hand}', "en": 'Current hand: {hand}', "ja": '現在の役：{hand}',
+        "ru": 'Текущая комбинация: {hand}', "fr": 'Main actuelle : {hand}', "de": 'Aktuelle Hand: {hand}',
+        "it": 'Mano attuale: {hand}',
+    },
+    "ui.color_black": {
+        "zh": '黑棋', "en": 'Black', "ja": '黒番',
+        "ru": 'Чёрные', "fr": 'Noirs', "de": 'Schwarz',
+        "it": 'Neri',
+    },
+    "ui.color_white": {
+        "zh": '白棋', "en": 'White', "ja": '白番',
+        "ru": 'Белые', "fr": 'Blanc', "de": 'Weiß',
+        "it": 'Bianchi',
+    },
+    "an.kata_move": {
+        "zh": 'KataGo 推荐：{move}', "en": 'KataGo suggests {move}', "ja": 'KataGo の推奨：{move}',
+        "ru": 'KataGo рекомендует {move}', "fr": 'KataGo propose {move}', "de": 'KataGo empfiehlt {move}',
+        "it": 'KataGo suggerisce {move}',
+    },
+    "an.kata_pass": {
+        "zh": 'KataGo：本步建议 pass', "en": 'KataGo: pass is best here', "ja": 'KataGo：ここはパス推奨',
+        "ru": 'KataGo: здесь лучше пас', "fr": 'KataGo : passer est préférable ici', "de": 'KataGo: hier ist Passen am besten',
+        "it": 'KataGo: qui conviene passare',
+    },
+    "an.kata_error": {
+        "zh": 'KataGo：{err}', "en": 'KataGo: {err}', "ja": 'KataGo：{err}',
+        "ru": 'KataGo: {err}', "fr": 'KataGo : {err}', "de": 'KataGo: {err}',
+        "it": 'KataGo: {err}',
+    },
+    "an.mortal_suggest": {
+        "zh": 'Mortal 建议打 {tile}（置信 {prob}）', "en": 'Mortal suggests discarding {tile} (confidence {prob})', "ja": 'Mortal の推奨：{tile} を切る（確信度 {prob}）',
+        "ru": 'Mortal советует сбросить {tile} (уверенность {prob})', "fr": "Mortal propose d'écarter {tile} (confiance {prob})", "de": 'Mortal empfiehlt {tile} abzuwerfen (Konfidenz {prob})',
+        "it": 'Mortal suggerisce di scartare {tile} (confidenza {prob})',
+    },
+    "an.mortal_suggest_plain": {
+        "zh": 'Mortal 建议打 {tile}', "en": 'Mortal suggests discarding {tile}', "ja": 'Mortal の推奨：{tile} を切る',
+        "ru": 'Mortal советует сбросить {tile}', "fr": "Mortal propose d'écarter {tile}", "de": 'Mortal empfiehlt {tile} abzuwerfen',
+        "it": 'Mortal suggerisce di scartare {tile}',
+    },
+    "an.hint_engine_go": {
+        "zh": '围棋胜率靠估算，接 KataGo 会更准（--engine）。', "en": 'Go win rate is estimated; hooking up KataGo makes it exact (--engine).', "ja": '囲碁の勝率は推定です。KataGo を接続すると正確になります（--engine）。',
+        "ru": 'Вероятность победы в го оценочная; с KataGo она будет точной (--engine).', "fr": 'Le taux de victoire au go est estimé ; avec KataGo il devient exact (--engine).', "de": 'Die Go-Gewinnrate ist geschätzt; mit KataGo wird sie exakt (--engine).',
+        "it": 'La percentuale di vittoria a go è stimata; con KataGo diventa esatta (--engine).',
+    },
+    "an.hint_engine_chess": {
+        "zh": '中残局的多步变化要接 Pikafish / Stockfish（--engine）。', "en": 'Multi-move lines in the middlegame/endgame need Pikafish / Stockfish (--engine).', "ja": '中盤・終盤の多手読みには Pikafish / Stockfish が必要です（--engine）。',
+        "ru": 'Многоходовые варианты в миттельшпиле и эндшпиле требуют Pikafish / Stockfish (--engine).', "fr": 'Les variantes longues en milieu/fin de partie demandent Pikafish / Stockfish (--engine).', "de": 'Mehrzügige Varianten im Mittel-/Endspiel brauchen Pikafish / Stockfish (--engine).',
+        "it": 'Le varianti lunghe a metà/fine partita richiedono Pikafish / Stockfish (--engine).',
+    },
+    "an.who_you": {
+        "zh": '你 {rate}', "en": 'you {rate}', "ja": 'あなた {rate}',
+        "ru": 'вы {rate}', "fr": 'vous {rate}', "de": 'Sie {rate}',
+        "it": 'tu {rate}',
+    },
+    "an.who_opp": {
+        "zh": '对手 {rate}', "en": 'opponent {rate}', "ja": '相手 {rate}',
+        "ru": 'соперник {rate}', "fr": 'adversaire {rate}', "de": 'Gegner {rate}',
+        "it": 'avversario {rate}',
+    },
+    "bal.best_play": {
+        "zh": '出满 5 张（期望 {ev} 分）', "en": 'Play all 5 (expected {ev} points)', "ja": '5 枚出す（期待 {ev} 点）',
+        "ru": 'Сыграть все 5 (ожидание {ev} очков)', "fr": 'Jouer les 5 (attendu {ev} points)', "de": 'Alle 5 spielen (erwartet {ev} Punkte)',
+        "it": 'Gioca tutte e 5 (attesi {ev} punti)',
+    },
+    "bal.play_detail": {
+        "zh": '{cards} · {chips} 筹码 × {mult}', "en": '{cards} · {chips} chips × {mult}', "ja": '{cards} · {chips} チップ × {mult}',
+        "ru": '{cards} · {chips} фишек × {mult}', "fr": '{cards} · {chips} jetons × {mult}', "de": '{cards} · {chips} Chips × {mult}',
+        "it": '{cards} · {chips} gettoni × {mult}',
+    },
+    "bal.play_xmult": {
+        "zh": '{detail} × {x} 倍乘', "en": '{detail} × {x} mult', "ja": '{detail} × {x} 倍',
+        "ru": '{detail} × {x} множитель', "fr": '{detail} × {x} multiplicateur', "de": '{detail} × {x} Mult',
+        "it": '{detail} × {x} moltiplicatore',
+    },
+    "bal.play_title": {
+        "zh": '{hand}\u3000{score} 分', "en": '{hand}  {score} pts', "ja": '{hand}\u3000{score} 点',
+        "ru": '{hand}  {score} очк.', "fr": '{hand}  {score} pts', "de": '{hand}  {score} Pkt.',
+        "it": '{hand}  {score} pti',
+    },
+    "st.screen_label": {
+        "zh": "屏幕 {device}  {width}×{height}", "en": "Screen {device}  {width}×{height}", "ja": "画面 {device}  {width}×{height}",
+        "ru": "Экран {device}  {width}×{height}", "fr": "Écran {device}  {width}×{height}",
+        "de": "Bildschirm {device}  {width}×{height}", "it": "Schermo {device}  {width}×{height}",
+    },
+    "an.river_sep": {
+        "zh": "，", "en": ", ", "ja": "、",
+        "ru": ", ", "fr": ", ", "de": ", ", "it": ", ",
+    },
+    "an.who_self": {
+        "zh": "自己", "en": "you", "ja": "自分", "ru": "вы", "fr": "vous", "de": "Sie", "it": "tu",
+    },
+    "an.who_right": {
+        "zh": "下家", "en": "right", "ja": "下家", "ru": "справа", "fr": "joueur à droite",
+        "de": "rechts", "it": "a destra",
+    },
+    "an.who_across": {
+        "zh": "对家", "en": "across", "ja": "対面", "ru": "напротив", "fr": "en face",
+        "de": "gegenüber", "it": "di fronte",
+    },
+    "an.who_left": {
+        "zh": "上家", "en": "left", "ja": "上家", "ru": "слева", "fr": "joueur à gauche",
+        "de": "links", "it": "a sinistra",
+    },
+    "mj.discard": {
+        "zh": "{who}打出 {tiles}", "en": "{who} discarded {tiles}", "ja": "{who}が {tiles} を切った",
+        "ru": "{who} сбросил {tiles}", "fr": "{who} a défaussé {tiles}",
+        "de": "{who} hat {tiles} abgeworfen", "it": "{who} ha scartato {tiles}",
+    },
+    "mj.meld": {
+        "zh": "{who}副露 {tiles}", "en": "{who} melded {tiles}", "ja": "{who}が {tiles} を鳴いた",
+        "ru": "{who} открыл {tiles}", "fr": "{who} a exposé {tiles}",
+        "de": "{who} hat {tiles} gemeldet", "it": "{who} ha esposto {tiles}",
+    },
+    "mj.you_discard": {
+        "zh": "你打出 {tiles}", "en": "You discarded {tiles}", "ja": "あなたが {tiles} を切った",
+        "ru": "Вы сбросили {tiles}", "fr": "Vous avez défaussé {tiles}",
+        "de": "Sie haben {tiles} abgeworfen", "it": "Hai scartato {tiles}",
+    },
+    "mj.you_draw": {
+        "zh": "你摸到 {tiles}", "en": "You drew {tiles}", "ja": "あなたが {tiles} を引いた",
+        "ru": "Вы взяли {tiles}", "fr": "Vous avez pioché {tiles}",
+        "de": "Sie haben {tiles} gezogen", "it": "Hai pescato {tiles}",
+    },
 }

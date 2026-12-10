@@ -29,8 +29,24 @@ from __future__ import annotations
 
 from collections import Counter
 
+from ..i18n import t
+
 PLAYERS = ("self", "right", "top", "left")
 WHO_CN = {"self": "自己", "right": "下家", "top": "对家", "left": "上家"}
+
+#: 座位 -> i18n key。事件文本要跟随界面语言，而 WHO_CN 是给数据/调试用的
+#: seat -> i18n key; event text follows the UI language, WHO_CN stays for data/debug
+WHO_KEY = {"self": "an.who_self", "right": "an.who_right",
+           "top": "an.who_across", "left": "an.who_left"}
+
+
+def who_label(who: str) -> str:
+    """座位名按当前语言显示；未知座位原样返回。
+
+    Seat name in the current language; unknown seats pass through.
+    """
+    key = WHO_KEY.get(who)
+    return t(key) if key else who
 
 
 def _diff(before: list[str], after: list[str]) -> list[str]:
@@ -92,7 +108,7 @@ class MahjongTracker:
             if added:
                 new_events.append(
                     {"type": "discard", "who": who, "tiles": added,
-                     "text": f"{WHO_CN[who]}打出 {' '.join(added)}"}
+                     "text": t("mj.discard", who=who_label(who), tiles=" ".join(added))}
                 )
 
         # ---- 自己打牌：牌河变长 / you discard: your river grows
@@ -104,12 +120,12 @@ class MahjongTracker:
         if self_added:
             new_events.append(
                 {"type": "discard", "who": "self", "tiles": self_added,
-                 "text": f"你打出 {' '.join(self_added)}"}
+                 "text": t("mj.you_discard", tiles=" ".join(self_added))}
             )
         elif hand_removed:
             new_events.append(
                 {"type": "discard", "who": "self", "tiles": hand_removed,
-                 "text": f"你打出 {' '.join(hand_removed)}"}
+                 "text": t("mj.you_discard", tiles=" ".join(hand_removed))}
             )
 
         # ---- 副露（碰/吃/杠）：副露区变长 / calls (pon/chi/kan): the meld area grows
@@ -118,7 +134,7 @@ class MahjongTracker:
             if added:
                 new_events.append(
                     {"type": "meld", "who": who, "tiles": added,
-                     "text": f"{WHO_CN[who]}副露 {' '.join(added)}"}
+                     "text": t("mj.meld", who=who_label(who), tiles=" ".join(added))}
                 )
 
         # ---- 自己摸牌：手牌变长且不是打牌 / you draw: the hand grows and nothing was discarded
@@ -126,7 +142,7 @@ class MahjongTracker:
         if hand_added and not self_added:
             new_events.append(
                 {"type": "draw", "who": "self", "tiles": hand_added,
-                 "text": f"你摸到 {' '.join(hand_added)}"}
+                 "text": t("mj.you_draw", tiles=" ".join(hand_added))}
             )
 
         self.hand = list(hand)
