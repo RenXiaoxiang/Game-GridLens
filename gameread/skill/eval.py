@@ -63,7 +63,11 @@ def chess_win_rate(board) -> dict:
 
 
 def _flood(board, start_r: int, start_c: int, visited: list[list[bool]]):
-    """从一个空点出发，找出整片空域和它接触到的棋子颜色。"""
+    """从一个空点出发，找出整片空域和它接触到的棋子颜色。
+
+    ``border`` 里除了 ``"B"`` / ``"W"``，还可能含 ``"?"``（识别不确定的点）——
+    调用方必须把带 ``"?"`` 的空域当作中立，不能算成任何一方的地方。
+    """
     n = len(board)
     stack = [(start_r, start_c)]
     visited[start_r][start_c] = True
@@ -77,7 +81,7 @@ def _flood(board, start_r: int, start_c: int, visited: list[list[bool]]):
             if not (0 <= rr < n and 0 <= cc < n):
                 continue
             cell = board[rr][cc]
-            if cell in ("B", "W"):
+            if cell in ("B", "W", "?"):
                 border.add(cell)
             elif not visited[rr][cc]:
                 visited[rr][cc] = True
@@ -85,11 +89,54 @@ def _flood(board, start_r: int, start_c: int, visited: list[list[bool]]):
     return region, border
 
 
+def _count_wall(board, region: list[tuple[int, int]], color: str) -> int:
+    """数这片空域周围有多少颗 ``color`` 的棋子（去重）。
+
+    用来做「围这么大一片地，墙够不够长」的下界判断。
+    """
+    n = len(board)
+    seen: set[tuple[int, int]] = set()
+    for r, c in region:
+        for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            rr, cc = r + dr, c + dc
+            if 0 <= rr < n and 0 <= cc < n and board[rr][cc] == color:
+                seen.add((rr, cc))
+    return len(seen)
+
+
+def _enclosed_enough(area: int, wall_stones: int) -> bool:
+    """这片空域是否真的被围住了（启发式）。
+
+    只判断"相邻棋子是不是同一个颜色"是不够的：空盘上放一颗黑子，整块 360 点
+    空域都只和这颗黑子相邻，于是被判成黑方 360 目、胜率 100%。真正的围空需要
+    一圈棋子，所以再加一条面积/围墙比的下界：围住 A 点至少要约 sqrt(A) 颗子。
+
+    这是个刻意保守的估计（宁可少算地，也不要把整盘白送），真实死活仍然要靠
+    KataGo；``go_territory`` 返回的 ``estimate`` 一直是 True。
+    """
+    if area <= 0:
+        return False
+    if wall_stones < 2:  # 一颗子永远围不住任何东西
+        return False
+    return wall_stones >= area ** 0.5
+
+
 def go_territory(board, komi: float = 6.5) -> dict:
-    """粗估目数：棋子数 + 被单方完全包围的空点。"""
+    """粗估目数：棋子数 + 被单方完全围住的空点。
+
+    面积计分法的粗略近似。空域要同时满足三个条件才计入某一方：
+
+    1. 边界上只出现这一种颜色（``border == {"B"}`` / ``{"W"}``）；
+    2. 边界上没有识别不确定点 ``"?"``（有就当中立）；
+    3. 围墙棋子数与空域面积相称（见 :func:`_enclosed_enough`）。
+
+    第 3 条是关键：没有它，一颗子就能"围住"整盘。真正的死活判断要靠引擎，
+    这里只是给界面一个量级正确的数字。
+    """
     n = len(board)
     visited = [[False] * n for _ in range(n)]
     black_area = white_area = 0
+    neutral_area = 0
     black_stones = white_stones = 0
 
     for r in range(n):
@@ -102,12 +149,21 @@ def go_territory(board, komi: float = 6.5) -> dict:
 
     for r in range(n):
         for c in range(n):
-            if board[r][c] in ("B", "W") or visited[r][c]:
+            if board[r][c] in ("B", "W", "?") or visited[r][c]:
                 continue
             region, border = _flood(board, r, c, visited)
-            if border == {"B"}:
+            if border not in ({"B"}, {"W"}):
+                # 同时挨着黑白、或挨着不确定点 → 中立
+                neutral_area += len(region)
+                continue
+            color = next(iter(border))
+            wall = _count_wall(board, region, color)
+            if not _enclosed_enough(len(region), wall):
+                neutral_area += len(region)
+                continue
+            if color == "B":
                 black_area += len(region)
-            elif border == {"W"}:
+            else:
                 white_area += len(region)
 
     black_score = black_stones + black_area

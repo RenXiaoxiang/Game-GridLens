@@ -55,11 +55,20 @@ def count_tiles(counts: list[int]) -> int:
 
 
 def _meld_shanten(counts, melds: int, taatsu: int, pair: int, idx: int, best: list[int]) -> None:
-    """递归拆面子/搭子，更新最优向听。"""
+    """递归拆面子/搭子，更新最优向听。
+
+    公式（标准型，14 张口径）::
+
+        向听 = 8 - 2×面子 - 搭子 - 雀头，且 搭子 ≤ 4 - 面子
+
+    ``melds`` 是**已成型面子数**，包含副露：调用方传进来的初始值就是副露组数，
+    这样"暗牌 11 张 + 一组碰"能被正确算成 4 面子 + 雀头 = 和牌。
+    以前从这里传 0，于是碰过之后向听永远偏大。
+    """
     while idx < 34 and counts[idx] == 0:
         idx += 1
     if idx == 34:
-        t = min(taatsu, 4 - melds)
+        t = min(taatsu, max(0, 4 - melds))
         value = 8 - 2 * melds - t - pair
         if value < best[0]:
             best[0] = value
@@ -114,20 +123,27 @@ def _meld_shanten(counts, melds: int, taatsu: int, pair: int, idx: int, best: li
 
 
 @lru_cache(maxsize=8192)
-def _shanten_cached(counts_tuple: tuple) -> int:
+def _shanten_cached(counts_tuple: tuple, open_melds: int = 0) -> int:
     """按手牌计数缓存向听结果。
+
+    ``open_melds`` 是副露组数，必须进缓存键——同一副暗牌在「碰过」和「没碰过」
+    两种情况下向听完全不同，只按暗牌计数做键会串结果。
 
     算有效牌时要试 34 种补牌，每次都跑一遍 DFS 太慢（实测 33ms），
     缓存后同一手牌反复查几乎零成本。
     """
     counts = list(counts_tuple)
     best = [8]
-    _meld_shanten(counts, 0, 0, 0, 0, best)
+    _meld_shanten(counts, max(0, int(open_melds)), 0, 0, 0, best)
     return max(-1, min(best[0], 8))
 
 
-def shanten_standard(hand: list[str]) -> int:
-    return _shanten_cached(tuple(to_counts(hand)))
+def shanten_standard(hand: list[str], open_melds: int = 0) -> int:
+    """标准型（4 面子 + 1 雀头）向听数。
+
+    ``open_melds`` = 已经副露出去的组数，这些面子不需要再从暗牌里凑。
+    """
+    return _shanten_cached(tuple(to_counts(hand)), max(0, int(open_melds)))
 
 
 def shanten_chiitoi(hand: list[str]) -> int:
@@ -145,11 +161,31 @@ def shanten_kokushi(hand: list[str]) -> int:
     return 13 - have - pair
 
 
-def best_shanten(hand: list[str]) -> dict:
-    standard = shanten_standard(hand)
-    chiitoi = shanten_chiitoi(hand)
-    kokushi = shanten_kokushi(hand)
-    values = {"标准型": standard, "七对子": chiitoi, "国士无双": kokushi}
+def open_meld_count(melds: list[str] | None) -> int:
+    """把平铺的副露牌列表折算成「几组面子」。
+
+    每组按 3 张算（顺子/刻子）；杠是 4 张，``len // 3`` 对它仍然给出正确组数
+    （4//3=1、7//3=2、11//3=3），只有「四杠」这种不可能凑够张数的情形会偏。
+    """
+    return max(0, len(melds or []) // 3)
+
+
+def best_shanten(hand: list[str], open_melds: int = 0) -> dict:
+    """三种牌型的向听数取最小。
+
+    有副露时七对子和国士无双不可能成立，把它们记成 99 让标准型胜出——
+    仍然保留这三个键，调用方不用改取值方式。
+    """
+    open_melds = max(0, int(open_melds))
+    standard = shanten_standard(hand, open_melds)
+    if open_melds:
+        values = {"标准型": standard, "七对子": 99, "国士无双": 99}
+    else:
+        values = {
+            "标准型": standard,
+            "七对子": shanten_chiitoi(hand),
+            "国士无双": shanten_kokushi(hand),
+        }
     kind = min(values, key=lambda k: values[k])
     return {"shanten": values[kind], "type": kind, "all": values}
 
@@ -180,13 +216,21 @@ def remaining_tiles(
     return {tile_name(i): max(0, 4 - counts.get(i, 0)) for i in range(34)}
 
 
-def ukeire(hand: list[str], limit: int = 12, seen: dict[str, int] | None = None) -> list[dict]:
+def ukeire(
+    hand: list[str],
+    limit: int = 12,
+    seen: dict[str, int] | None = None,
+    open_melds: int = 0,
+) -> list[dict]:
     """算出能推进向听（听牌时就是能和牌）的有效牌。
 
     ``seen`` 是「场上还剩几张」的表（来自 :func:`remaining_tiles`）。不传就按
     「自己手里已经有的扣掉」来算——那样会高估，因为没算牌河。
+    ``open_melds`` 是副露组数，必须和调用 :func:`best_shanten` 时保持一致，
+    否则会拿「没副露」的向听去和「有副露」的向听比较。
     """
-    current = best_shanten(hand)["shanten"]
+    open_melds = max(0, int(open_melds))
+    current = best_shanten(hand, open_melds)["shanten"]
     if current < 0:
         return []
     known = to_counts(hand)
@@ -197,7 +241,7 @@ def ukeire(hand: list[str], limit: int = 12, seen: dict[str, int] | None = None)
         counts = known[:]
         counts[idx] += 1
         trial = [tile_name(i) for i, n in enumerate(counts) for _ in range(n)]
-        after = best_shanten(trial)["shanten"]
+        after = best_shanten(trial, open_melds)["shanten"]
         if after < current:
             name = tile_name(idx)
             left_total = 4 - known[idx]
@@ -234,17 +278,24 @@ def analyze(
     rivers: dict[str, list[str]] | None = None,
     dora: list[str] | None = None,
 ) -> dict:
-    """给界面用的一站式结果。"""
+    """给界面用的一站式结果。
+
+    ``hand`` 是**暗牌**，``melds`` 是已副露出去的牌（平铺一张表）。副露组数必须
+    参与向听计算，否则碰/吃之后向听永远偏大、和牌也判不出来——这是之前
+    最影响正确性的一个 bug。
+    """
     valid = [c for c in hand if tile_index(c) is not None]
-    info = best_shanten(valid)
+    open_melds = open_meld_count(melds)
+    info = best_shanten(valid, open_melds)
     seen = remaining_tiles(valid, melds, rivers, dora)
 
     return {
         "tiles": len(valid),
+        "open_melds": open_melds,
         "shanten": info["shanten"],
         "type": info["type"],
         "shanten_all": info["all"],
-        "ukeire": ukeire(valid, seen=seen),
+        "ukeire": ukeire(valid, seen=seen, open_melds=open_melds),
         "yaku": suggested_yaku(valid),
         "remaining": seen,
         "seen": {

@@ -92,18 +92,34 @@ class ChessAdapter(GameAdapter):
 
         state.board = reading.board
         state.turn = str(self.config.get("turn", "w"))
-        state.fen = self._to_fen(reading)
         state.extra["piece_count"] = reading.count()
         state.extra["templated"] = self.bank is not None
         uncertain = sum(
             1 for row in reading.board for cell in row if cell not in ".KQRBNPkqrbnp"
         )
         state.extra["uncertain_cells"] = uncertain
+
         if reading.count() == 0:
             state.ok = False
             state.errors.append("一个棋子都没识别到，检查 quad 是否框在棋盘格心范围上")
+            return state
+
+        # 有认不出的格子就不要 FEN：``w?`` / ``b?`` 是两字符，拼进 FEN 直接非法，
+        # UciEngine 只检查斜杠数量就会把它发给引擎，得到的行为未定义。
         if uncertain:
-            state.errors.append(f"{uncertain} 个格点没匹配上模板，FEN 里会用 ? 占位")
+            state.fen = None
+            state.errors.append(
+                f"{uncertain} 个格点没匹配上模板，未生成 FEN（建议补 templates/chess/）"
+            )
+        else:
+            state.fen = self._to_fen(reading)
+
+        if self.bank is None:
+            state.ok = False
+            state.errors.append(
+                "没有可用模板，只能判断有没有棋子、认不出兵种。"
+                "把 12 种棋子的截图放进 templates/chess/ 后重新识别。"
+            )
         return state
 
     def _to_fen(self, reading) -> str:

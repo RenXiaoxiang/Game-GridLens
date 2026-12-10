@@ -275,9 +275,11 @@ def _card_matches(card: str, calc: dict) -> bool:
     if want_rank == "face":
         return rank in "JQK"
     if want_rank == "even":
-        return rank.isdigit() and int(rank) % 2 == 0
+        # 用显式集合而不是 isdigit()：RANKS 是 "23456789TJQKA"，10 和 A 都不是
+        # 数字字符，旧写法让 Even Steven 漏算 10、Odd Todd 漏算 A。
+        return rank in "2468T"
     if want_rank == "odd":
-        return rank.isdigit() and int(rank) % 2 == 1
+        return rank in "A3579"
     if isinstance(want_rank, (list, tuple)):
         return rank in want_rank
     return rank == want_rank

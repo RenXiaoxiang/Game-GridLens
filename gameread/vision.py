@@ -221,14 +221,29 @@ def mean_color(patch: np.ndarray) -> np.ndarray:
     return patch.reshape(-1, patch.shape[-1]).mean(axis=0)
 
 
+def _to_bgr8(value: np.ndarray) -> np.ndarray:
+    """把任意数值的颜色向量收敛成 cv2 认的 BGR uint8 形状 ``(1, 1, 3)``。"""
+    arr = np.asarray(value).reshape(1, 1, -1)
+    return np.clip(np.rint(arr), 0, 255).astype(np.uint8)
+
+
 def color_distance(a: np.ndarray, b: np.ndarray) -> float:
-    """CIE Lab 空间下的距离，比 RGB 更接近人眼感知。"""
-    aa = np.asarray(a, dtype=np.float32).reshape(1, 1, -1)
-    bb = np.asarray(b, dtype=np.float32).reshape(1, 1, -1)
+    """CIE Lab 空间下的距离，比 RGB 更接近人眼感知。
+
+    坑：``cv2.cvtColor`` 对 **float32** 输入按 0~1 解释，传 0~255 的浮点值会被
+    整体饱和成同一个值——之前的实现先 ``astype(float32)`` 再转 Lab，于是任何
+    两组颜色算出来的距离都是 0.0（红 vs 蓝、黑 vs 白全是 0），调用方那个
+    "与背景色的差" 项从来没生效过。这里统一先落到 uint8 再转。
+    """
+    aa = _to_bgr8(a)
+    bb = _to_bgr8(b)
     if aa.shape[-1] == 3:
         aa = cv2.cvtColor(aa, cv2.COLOR_BGR2Lab)
         bb = cv2.cvtColor(bb, cv2.COLOR_BGR2Lab)
-    return float(np.linalg.norm(aa.ravel() - bb.ravel()))
+    # uint8 相减会回绕，必须先转浮点
+    return float(
+        np.linalg.norm(aa.astype(np.float32).ravel() - bb.astype(np.float32).ravel())
+    )
 
 
 def kmeans1d(values: np.ndarray, k: int = 3, iters: int = 30) -> tuple[np.ndarray, np.ndarray]:

@@ -228,7 +228,13 @@ def test_chess(tmp: Path, dump: Path | None) -> None:
         return
     occupied = {(r, c) for r in range(8) for c in range(8) if state.board[r][c] != "."}
     check("国象: 有子格点检测", occupied == expected_occupied, f"检出 {sorted(occupied)}")
-    check("国象: FEN 生成", bool(state.fen) and state.fen.count("/") == 7, (state.fen or "")[:40])
+    # 这个场景没有模板，认不出兵种 → 契约是不生成 FEN（带 "w?"/"b?" 的串不是合法
+    # FEN，发给引擎行为未定义），并把 ok 置 False 让上层别用。
+    check(
+        "国象: 无模板时不生成 FEN",
+        state.fen is None and state.extra.get("uncertain_cells", 0) > 0,
+        f"fen={state.fen!r} uncertain={state.extra.get('uncertain_cells')}",
+    )
 
 
 # --------------------------------------------------------------------- 雀魂

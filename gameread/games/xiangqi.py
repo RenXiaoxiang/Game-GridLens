@@ -58,16 +58,18 @@ class XiangqiAdapter(GameAdapter):
 
     # ------------------------------------------------------------------ 识别
     def _side(self, patch: np.ndarray) -> str:
-        """无模板时的兜底：按颜色分阵营。红方棋子偏红，黑方偏暗。"""
-        hsv = vision.to_hsv(patch)
-        h = float(hsv[..., 0].mean())
-        s = float(hsv[..., 1].mean())
-        v = float(hsv[..., 2].mean())
-        if s > 70 and (h < 15 or h > 160):
-            return "R"
-        if v < 90:
-            return "r"
-        return "R"
+        """无模板时的兜底：只能判断这一格**有没有子**，判断不了兵种。
+
+        返回 ``"?"`` 而不是猜一个具体棋子。以前这里红方分支返回 ``"R"``、
+        默认分支也返回 ``"R"``（两个分支同值，等于色相/饱和度判断完全没生效），
+        而 ``R`` / ``r`` 本身是合法 FEN 符号 —— 于是「没装模板」时整盘 32 个
+        棋子全被当成车，``uncertain_cells`` 恒为 0，既没有告警，还会让子力
+        评估（车 = 9 分）把局面算得面目全非。
+
+        现在统一返回 ``"?"``：``uncertain_cells`` 会如实统计，``read()`` 据此
+        拒绝生成 FEN 并把 ``ok`` 置 False。
+        """
+        return "?"
 
     @staticmethod
     def _map_label(label: str) -> str:
@@ -102,7 +104,6 @@ class XiangqiAdapter(GameAdapter):
 
         state.board = reading.board
         state.turn = str(self.config.get("turn", "w"))
-        state.fen = self._to_fen(reading)
         state.extra["piece_count"] = reading.count()
         state.extra["templated"] = self.bank is not None
         uncertain = sum(
@@ -112,11 +113,30 @@ class XiangqiAdapter(GameAdapter):
             if cell not in ".KABNRCPkabnrcp"
         )
         state.extra["uncertain_cells"] = uncertain
+
         if reading.count() == 0:
             state.ok = False
             state.errors.append("一个棋子都没识别到，检查 quad 是否框在棋盘上")
+            return state
+
+        # 有认不出的格子就不生成 FEN：带 "?" 的串不是合法 FEN，喂给引擎
+        # 会得到未定义行为（子力评估也会把未知格当 0 分）。
         if uncertain:
-            state.errors.append(f"{uncertain} 个格点只能按颜色猜，建议补模板")
+            state.fen = None
+            state.errors.append(
+                f"{uncertain} 个格点无法确定兵种，未生成 FEN（建议补 templates/xiangqi/）"
+            )
+        else:
+            state.fen = self._to_fen(reading)
+
+        # 完全没模板时，棋盘上全是"有子但不知是什么"，这种状态交给决策层
+        # 只会得到错误结论，按 schema 的约定标记为不可信。
+        if self.bank is None:
+            state.ok = False
+            state.errors.append(
+                "没有可用模板，只能判断有没有棋子、认不出兵种。"
+                "把 32 个棋子的截图放进 templates/xiangqi/ 后重新识别。"
+            )
         return state
 
     def _to_fen(self, reading) -> str:
