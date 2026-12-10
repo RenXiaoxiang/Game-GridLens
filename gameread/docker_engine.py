@@ -109,7 +109,6 @@ def install(log=None) -> tuple[bool, str]:
     if container_running():
         emit("容器已在运行，跳过构建")
         return True, f"容器已在运行，远程地址 127.0.0.1:{DEFAULT_PORT}"
-
     docker_dir = RESOURCE_ROOT / "docker"
     if not docker_dir.is_dir():
         # 打包后的兜底位置
@@ -135,7 +134,10 @@ def install(log=None) -> tuple[bool, str]:
         [
             "run", "-d",
             "--name", CONTAINER_NAME,
-            "-p", f"{DEFAULT_PORT}:12345",
+            # 必须显式绑 127.0.0.1：Docker 的 ``-p 12345:12345`` 默认发布到
+            # 0.0.0.0，而 GTP 协议没有任何鉴权 —— 不写主机地址等于把引擎
+            # 白送给同一局域网的任何人操作。
+            "-p", f"127.0.0.1:{DEFAULT_PORT}:12345",
             "--restart", "unless-stopped",
             IMAGE_NAME,
         ],

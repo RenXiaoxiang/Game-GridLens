@@ -10,6 +10,7 @@
 
 from __future__ import annotations
 
+import logging
 import time
 import tkinter as tk
 from datetime import datetime
@@ -29,6 +30,8 @@ from .gui_analysis import build_analysis
 from .i18n import LANGUAGES, get_language, set_language, t
 from .screens import Monitor, list_monitors
 from .watcher import grab_stable
+
+logger = logging.getLogger(__name__)
 
 # 网格棋盘类 + 区域类
 GAME_ORDER = ["gomoku", "go", "xiangqi", "chess", "mahjong_soul", "balatro"]
@@ -113,6 +116,10 @@ class GameReaderApp:
 
         self.monitors: list[Monitor] = []
         self.config: dict = {}
+        #: 配置是否可信。读取失败时为 False，此时**禁止写回**，
+        #: 否则一次标定就会把读不出来的配置覆盖成只剩 quad。
+        self._config_trusted = True
+        self._config_error = ""
         self._build_ui()
         self._refresh_monitors()
         self._on_game_change()
@@ -596,10 +603,25 @@ class GameReaderApp:
             self.boss_var.set("无")
             self.btn_baseline.configure(state="disabled")
 
+        # 读配置：只有「文件不存在」算正常（用默认值），其它异常必须让用户知道。
+        # 关键点是失败时把 _config_trusted 置 False —— 后面任何写回都会被拒绝，
+        # 否则一次手动标定就会把一个读不出来的配置文件覆盖成只剩 quad。
+        self.config = {}
+        self._config_trusted = True
+        self._config_error = ""
         try:
             self.config = load_config(game)
-        except Exception:
-            self.config = {}
+        except FileNotFoundError:
+            pass  # 没有配置文件是正常状态，适配器会用 default_config
+        except Exception as exc:
+            self._config_trusted = False
+            self._config_error = str(exc)
+            logger.warning("读取 %s 配置失败: %s", game, exc)
+            self._append(
+                f"⚠ 读取 configs/{game}.json 失败：{exc}\n"
+                "  将使用默认配置继续。为免覆盖原文件，本次不保存任何标定结果。\n"
+                "  请手工检查该文件的 JSON 语法后重启。"
+            )
         self._append(t("log.switched", game=game_label(game), mode=self._mode_text(game)))
 
         # 换游戏时重置麻将追踪，避免把上一局的牌河带过来
@@ -1015,21 +1037,59 @@ class GameReaderApp:
 
     # ------------------------------------------------------------------ 其它
     def _calibrate(self) -> None:
+        """手动标定棋盘四角并写回配置。
+
+        两条硬性保护：
+        1. 配置读取失败过（``_config_trusted=False``）时**拒绝写回**——否则会把
+           读不出来的原文件覆盖成只剩一个 quad，用户其它配置全丢；
+        2. 取帧/标定全程包 try——失败时给出原因，而不是留一个没反应的按钮。
+        """
         monitor = self.current_monitor()
         if monitor is None:
             messagebox.showwarning("提示", "请先选择一个屏幕")
             return
-        with Grabber(backend="auto", region=monitor.rect) as grabber:
-            frame = grabber.grab()
+
+        if not self._config_trusted:
+            messagebox.showerror(
+                "不能保存",
+                "这个游戏的配置文件读取失败，为避免覆盖原文件，标定结果不会保存。\n\n"
+                f"原因：{self._config_error}\n\n"
+                "请先修好 configs/ 下的 JSON（或删掉它让程序重建）再重新标定。",
+            )
+            return
+
+        try:
+            with Grabber(backend="auto", region=monitor.rect) as grabber:
+                frame = grabber.grab()
+        except Exception as exc:
+            messagebox.showerror("标定失败", f"截屏失败：{exc}")
+            return
+        if frame is None:
+            messagebox.showerror("标定失败", "截屏返回空帧，请确认目标窗口没有被最小化。")
+            return
 
         self.status.configure(text=t("status.calibrating"))
         self.root.update_idletasks()
-        quad = pick_quad(frame)
+
+        try:
+            quad = pick_quad(frame)
+        except Exception as exc:
+            messagebox.showerror("标定失败", f"标定窗口出错：{exc}")
+            return
         if quad is None:
             self.status.configure(text=t("status.cancelled"))
             return
+
         self.config["quad"] = quad
-        path = save_config(self.current_game(), self.config)
+        try:
+            path = save_config(self.current_game(), self.config)
+        except OSError as exc:
+            self.status.configure(text=t("status.cancelled"))
+            messagebox.showerror(
+                "保存失败", f"写入配置失败：{exc}\n\n标定结果未保存，请检查目录权限。"
+            )
+            return
+
         self.status.configure(text=f"标定已保存 {path}")
         self._append(f"手动标定完成：{path}")
 

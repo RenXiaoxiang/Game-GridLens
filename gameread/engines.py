@@ -12,6 +12,7 @@
 
 from __future__ import annotations
 
+import logging
 import queue
 import shutil
 import subprocess
@@ -19,9 +20,34 @@ import threading
 import time
 from pathlib import Path
 
+logger = logging.getLogger(__name__)
+
 
 class UciEngineError(RuntimeError):
     """引擎启动失败、超时、或进程意外退出。"""
+
+
+def _resolve_engine(path: str | Path) -> str:
+    """把配置里的引擎路径解析成可执行的绝对路径。
+
+    接受两类写法：
+
+    1. PATH 里的命令名（``pikafish``、``stockfish``）——走 ``shutil.which``；
+    2. 显式的文件路径，绝对或相对当前目录都行。
+
+    解析结果会写进 INFO 日志：怀疑「跑错引擎了」时，``-v`` 一眼能看见到底
+    执行了哪个二进制。这里刻意**不限制**必须在项目目录内——用自己装在别处的
+    Stockfish 是正常用法；自动发现（probe）那条路径才需要收紧。
+    """
+    text = str(path)
+    resolved = shutil.which(text)
+    if resolved is None:
+        candidate = Path(text)
+        if not candidate.is_file():
+            raise UciEngineError(f"找不到引擎可执行文件: {path}")
+        resolved = str(candidate.resolve())
+    logger.info("启动引擎: %s", resolved)
+    return resolved
 
 
 class UciEngine:
@@ -31,9 +57,7 @@ class UciEngine:
     ``bestmove``），这样既能设超时又不会死锁。
     """
     def __init__(self, path: str | Path, options: dict | None = None, timeout: float = 15.0):
-        resolved = shutil.which(str(path)) or (str(path) if Path(path).exists() else None)
-        if not resolved:
-            raise UciEngineError(f"找不到引擎可执行文件: {path}")
+        resolved = _resolve_engine(path)
         self.path = resolved
         self.timeout = float(timeout)
         self._queue: queue.Queue[str | None] = queue.Queue()
@@ -50,12 +74,17 @@ class UciEngine:
         self._reader = threading.Thread(target=self._read_loop, daemon=True)
         self._reader.start()
 
-        self._send("uci")
-        self._wait_for("uciok", self.timeout)
-        for key, value in (options or {}).items():
-            self._send(f"setoption name {key} value {value}")
-        self._send("isready")
-        self._wait_for("readyok", self.timeout)
+        try:
+            self._send("uci")
+            self._wait_for("uciok", self.timeout)
+            for key, value in (options or {}).items():
+                self._send(f"setoption name {key} value {value}")
+            self._send("isready")
+            self._wait_for("readyok", self.timeout)
+        except BaseException:
+            # 启动握手失败时进程必须杀掉，否则每失败一次就漏一个引擎进程
+            self._kill_quietly()
+            raise
 
     # ------------------------------------------------------------------ 内部
     def _read_loop(self) -> None:
@@ -145,6 +174,15 @@ class UciEngine:
                     self._proc.wait(timeout=3)
                 except subprocess.TimeoutExpired:
                     self._proc.kill()
+        except Exception:
+            pass
+
+    def _kill_quietly(self) -> None:
+        """无条件杀掉子进程，用于构造失败后的收尾。"""
+        try:
+            if self._proc.poll() is None:
+                self._proc.kill()
+                self._proc.wait(timeout=3)
         except Exception:
             pass
 
@@ -241,9 +279,7 @@ class GtpEngine:
         else:
             if path is None:
                 raise UciEngineError("必须给 path 或 remote")
-            resolved = shutil.which(str(path)) or (str(path) if Path(path).exists() else None)
-            if not resolved:
-                raise UciEngineError(f"找不到 KataGo 可执行文件: {path}")
+            resolved = _resolve_engine(path)
 
             cmd = [resolved]
             if subcommand:
@@ -268,8 +304,28 @@ class GtpEngine:
             )
             threading.Thread(target=self._read_loop, daemon=True).start()
 
-        self.boardsize(self.size)
-        self.komi(komi)
+        try:
+            self.boardsize(self.size)
+            self.komi(komi)
+        except BaseException:
+            # 握手失败要收尾：杀进程 / 关 socket，否则每次失败漏一个引擎
+            self._kill_quietly()
+            raise
+
+    def _kill_quietly(self) -> None:
+        """构造失败后的收尾：进程杀掉、socket 关掉，不抛异常。"""
+        if self._sock is not None:
+            try:
+                self._sock.close()
+            except Exception:
+                pass
+            self._sock = None
+        try:
+            if self._proc is not None and self._proc.poll() is None:
+                self._proc.kill()
+                self._proc.wait(timeout=3)
+        except Exception:
+            pass
 
     def _read_loop(self) -> None:
         assert self._proc is not None and self._proc.stdout is not None

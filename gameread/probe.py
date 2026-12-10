@@ -22,13 +22,33 @@ BACKEND_NEEDS = {
 }
 
 
+def _within(path: Path, root: Path) -> bool:
+    """``path`` 是否真的位于 ``root`` 目录树内（解析软链接与 ``..`` 之后判断）。"""
+    try:
+        path.resolve().relative_to(root.resolve())
+        return True
+    except (ValueError, OSError):
+        return False
+
+
 def probe_exe(path: str | Path, timeout: float = 40.0) -> tuple[bool, str]:
-    """试跑 ``exe version``，返回 ``(能否运行, 说明)``。"""
+    """试跑 ``exe version``，返回 ``(能否运行, 说明)``。
+
+    **只执行 models/ 目录树内的可执行文件**。这个方法会被 ``--check-env`` 和
+    启动自检自动调用，属于「用户没主动点也会跑」的路径，所以不能信任配置里
+    随手填的路径：``configs/engines.json`` 是纯文本、可以被随手分享，
+    里面写个 ``..\\..\\Windows\\System32\\calc.exe`` 就能借自检执行任意程序。
+    真要运行外部引擎，走 ``GtpEngine`` / ``UciEngine`` 的显式配置路径。
+    """
     target = Path(path)
     if not target.is_absolute():
         target = PROJECT_ROOT / target
-    if not target.exists():
+
+    if not _within(target, PROJECT_ROOT):
+        return False, "路径不在项目目录内，已拒绝自动执行"
+    if not target.is_file():
         return False, "文件不存在"
+
     try:
         result = subprocess.run(
             [str(target), "version"],

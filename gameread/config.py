@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import copy
 import json
+import os
 from pathlib import Path
 from typing import Any
 
@@ -70,13 +71,32 @@ def resolve_path(path: str | Path, base: Path = PROJECT_ROOT) -> Path:
 
 
 def save_config(path: str | Path, cfg: dict) -> Path:
-    """把配置（通常是标定结果）写成 JSON，父目录不存在会自动建。"""
+    """把配置（通常是标定结果）写成 JSON，父目录不存在会自动建。
+
+    **原子写入**：先写同目录下的 ``*.tmp``，落盘并 fsync 之后再 ``os.replace``
+    换过去。以前的写法是直接 ``open(p, "w")`` 截断原文件再 dump——写到一半崩溃、
+    断电、或磁盘满，就地留下半截 JSON，下次启动读不出来，用户配置全丢。
+    """
     p = Path(path)
     if not p.is_absolute():
         p = CONFIG_DIR / p
     if not p.suffix:
         p = p.with_suffix(".json")
     p.parent.mkdir(parents=True, exist_ok=True)
-    with open(p, "w", encoding="utf-8") as fh:
-        json.dump(cfg, fh, ensure_ascii=False, indent=2)
+
+    tmp = p.with_name(p.name + ".tmp")
+    try:
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump(cfg, fh, ensure_ascii=False, indent=2)
+            fh.write("\n")
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp, p)  # 同分区上的原子替换
+    except BaseException:
+        # 失败时不要留下半截临时文件
+        try:
+            tmp.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
     return p
