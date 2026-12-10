@@ -1023,6 +1023,10 @@ Grabber（截图） → Adapter.read（识别） → GameState（JSON） → ove
 **CI**
 - 新增 `.github/workflows/preflight.yml`：push / PR 自动跑
   `tools/preflight.py`（四项检查 + 编译 + 全部测试）
+- CI 第一次跑就抓到一个真问题：`tools/download_test.py` 依赖「本机已经下载过
+  权重」——干净克隆里它会**真的去下 93MB**，既慢又依赖 runner 能上网，
+  在我的机器上却因为模型已存在而"通过"。已改成临时目录 + 稀疏假文件 + 打桩，
+  完全不碰网络
 - 跑在 `windows-latest`：截图后端、显示器枚举、DPI 感知都是 win32 专属，
   换 Linux 会有一半用例跑不了，反而掩盖问题
 
