@@ -284,6 +284,7 @@ class GameReaderApp:
         self.state_text = tk.Text(
             right,
             wrap="none",
+            state="disabled",       # 只读：这里只显示识别结果，不该让人往里打字
             font=("Consolas", 10),
             background="#0e0f13",
             foreground="#d5d8de",
@@ -305,6 +306,7 @@ class GameReaderApp:
         self.analysis_text = tk.Text(
             bottom,
             wrap="word",
+            state="disabled",       # 只读：建议由分析生成，不接受手动输入
             font=("Microsoft YaHei UI", 10),
             background="#11141b",
             foreground="#d5d8de",
@@ -1131,7 +1133,10 @@ class GameReaderApp:
         if analysis:
             self._last_hint = analysis.get("hint")
             self._last_opening = analysis.get("opening_text") or ""
-        self._render_analysis(state, analysis)
+        try:
+            self._render_analysis(state, analysis)
+        finally:
+            self._lock_text_boxes()
         if analysis and state.ok:
             self._show_result(frame, state, quad, analysis)
         try:
@@ -1141,8 +1146,32 @@ class GameReaderApp:
         self._finish_busy()
 
     def _report(self, state, source: str, detect_ms: float, total_ms: float, analysis=None) -> None:
-        self._render_state(state, source, detect_ms, total_ms)
-        self._render_analysis(state, analysis or [])
+        """把识别结果画到两个文本框里。
+
+        Paint the result into both text boxes.
+
+        渲染中途出异常时也要恢复只读，否则文本框会停在可编辑状态。
+        Both boxes are forced back to read-only even if rendering throws, or they
+        would be left editable.
+        """
+        try:
+            self._render_state(state, source, detect_ms, total_ms)
+            self._render_analysis(state, analysis or [])
+        finally:
+            self._lock_text_boxes()
+
+    def _lock_text_boxes(self) -> None:
+        """把两个文本框恢复成只读（渲染结束或出错时都调用）。
+
+        Put both text boxes back to read-only (called after rendering, success or not).
+        """
+        for box in (getattr(self, "state_text", None), getattr(self, "analysis_text", None)):
+            if box is None:
+                continue
+            try:
+                box.configure(state="disabled")
+            except Exception as exc:
+                logger.debug("恢复文本框只读失败（窗口可能正在销毁）: %s", exc)
 
     def _render_state(self, state, source: str, detect_ms: float, total_ms: float) -> None:
         game = state.game

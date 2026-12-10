@@ -54,7 +54,7 @@ python tools/config_test.py       # 配置校验 / 采样一致性，41/41
 python tools/safety_test.py       # 安全与数据安全，21/21
 python tools/logic_test.py        # 识别正确性，58/58
 python tools/riichi_test.py       # 立直役种 / 符 / 点数 / 听牌形状，55/55
-python tools/gui_test.py          # 界面线程安全 / 退出清理，12/12
+python tools/gui_test.py          # 界面线程安全 / 文本框只读，16/16
 python tools/sources_test.py      # 输入源：视频 / 图片序列 / 关闭行为，18/18
 python tools/make_samples.py      # 生成离线样例
 ```
@@ -258,7 +258,7 @@ python tools/config_test.py        # 41/41
 python tools/safety_test.py        # 21/21  安全与数据安全
 python tools/logic_test.py         # 58/58  识别正确性
 python tools/riichi_test.py        # 55/55  立直役种 / 符 / 点数 / 听牌形状
-python tools/gui_test.py           # 12/12  界面线程安全（无头跑，不弹窗）
+python tools/gui_test.py           # 16/16  界面线程安全 + 文本框只读（无头跑）
 python tools/sources_test.py       # 18/18  输入源：视频 / 图片序列 / 关闭行为
 ```
 
@@ -1010,6 +1010,14 @@ Grabber（截图） → Adapter.read（识别） → GameState（JSON） → ove
 > 「以前算出错误结论、现在结果会变」的部分。只改注释可以不写。
 > 推送前用 `python tools/preflight.py` 检查这条例有没有补。
 
+### 2026-12-11 · 修掉「文本框可以打字」
+
+- **下方「分析建议」和右侧「当前局面」两个框以前能被手动编辑**。原因是控件创建时
+  没设 `state`，默认是可编辑的，只在填完内容之后才禁用——所以**首次识别之前**，
+  以及渲染中途抛异常时，都可以往里打字
+- 现在创建即只读，并且渲染收尾用 `finally` 强制恢复只读（出错也不会停在可编辑）
+- `tools/gui_test.py` 从 12 项增到 16 项，把这个行为钉住（含「渲染抛异常后仍只读」）
+
 ### 2026-12-11 · v0.2.0：版本号体系与重新打包
 
 - **版本号有唯一来源**：`gameread/__init__.py` 的 `__version__`（现为 `0.2.0`）。
@@ -1162,7 +1170,7 @@ Grabber（截图） → Adapter.read（识别） → GameState（JSON） → ove
   出现「代码认了、校验不认」
 - 棋盘自动定位参数可在 `configs/<游戏>.json` 的 `detect` 块里覆盖
 - 新增 5 个测试工具：`config_test` / `safety_test` / `logic_test` /
-  `riichi_test` / `gui_test` / `sources_test`，共 320 项断言
+  `riichi_test` / `gui_test` / `sources_test`，共 324 项断言
 - 公开 API 的 docstring 覆盖率 **58% → 100%**（184/319 → 341/341，统计口径：
   排除单下划线私有函数）。另有 93 个私有辅助函数仍未写（价值较低）
 

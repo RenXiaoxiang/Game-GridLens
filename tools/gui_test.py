@@ -60,6 +60,53 @@ def main() -> int:
     try:
         app = GameReaderApp(root)
 
+        # ---- 0. 两个文本框必须只读 / both text boxes must be read-only
+        # 以前创建时没设 state，默认是 normal，所以首次识别之前用户能往里打字，
+        # 渲染中途抛异常时也会停在可编辑状态。
+        # The widgets used to default to "normal", so you could type into them before
+        # the first recognition and they stayed editable if rendering threw.
+        check(
+            "文本框: 启动时局面框就是只读（修复前可编辑）",
+            str(app.state_text.cget("state")) == "disabled",
+            str(app.state_text.cget("state")),
+        )
+        check(
+            "文本框: 启动时建议框就是只读",
+            str(app.analysis_text.cget("state")) == "disabled",
+            str(app.analysis_text.cget("state")),
+        )
+
+        probe = GameState(game="gomoku", board=[["."] * 15 for _ in range(15)])
+        probe.extra["black_stones"] = 0
+        probe.extra["white_stones"] = 0
+        app._report(probe, "test", 1.0, 2.0, {"metrics": ["m"], "plans": []})
+        check(
+            "文本框: 渲染后仍只读",
+            str(app.state_text.cget("state")) == "disabled"
+            and str(app.analysis_text.cget("state")) == "disabled",
+        )
+
+        def _boom(*_a, **_k):
+            """故意抛异常，验证 finally 会把文本框恢复只读。
+
+            Raise on purpose to prove the finally block restores read-only.
+            """
+            raise RuntimeError("渲染炸了")
+
+        original_render = app._render_state
+        app._render_state = _boom
+        try:
+            app._report(probe, "test", 1.0, 2.0, None)
+        except RuntimeError:
+            pass
+        finally:
+            app._render_state = original_render
+        check(
+            "文本框: 渲染抛异常后仍恢复成只读",
+            str(app.state_text.cget("state")) == "disabled"
+            and str(app.analysis_text.cget("state")) == "disabled",
+        )
+
         # ---- 1. _post 能跨线程把回调排到主线程 / _post can queue a callback onto the main thread from another thread
         marker: list[str] = []
         import threading
