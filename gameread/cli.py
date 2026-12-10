@@ -16,6 +16,7 @@ from . import adapter as adapter_mod
 from .capture import enable_dpi_awareness, list_windows
 from .coach import Coach, LLMClient
 from .config import load_config
+from . import __version__
 from .board_detect import DETECT_SHAPES, detect_board_quad
 from .overlay import render, side_by_side
 from .sources import ImageDirSource, StaticSource, VideoSource, WindowSource, open_source
@@ -48,6 +49,12 @@ def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="gameread",
         description="纯图像读取游戏画面（不碰内存），支持实时窗口 / 视频 / 图片序列并生成解说",
+    )
+    p.add_argument(
+        "--version",
+        action="version",
+        version=f"%(prog)s {__version__}",
+        help="打印版本号后退出",
     )
     p.add_argument("--game", help="适配器名：xiangqi / chess / go / mahjong_soul / hearthstone")
 

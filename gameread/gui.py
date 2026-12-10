@@ -33,6 +33,7 @@ import numpy as np
 from PIL import Image, ImageTk
 
 from . import adapter as adapter_mod
+from . import __version__
 from .board_detect import (
     BOARD_SHAPES,
     DETECT_SHAPES,
@@ -174,7 +175,7 @@ class GameReaderApp:
     # ------------------------------------------------------------------ 界面 / UI
     def _build_ui(self) -> None:
         root = self.root
-        root.title(t("app.title"))
+        root.title(f'{t("app.title")}  v{__version__}')
         root.geometry("1180x760")
         root.minsize(960, 620)
         root.configure(background="#14151a")
@@ -674,7 +675,7 @@ class GameReaderApp:
         self._append(f"Language → {LANGUAGES[code]}")
 
     def _retranslate(self) -> None:
-        self.root.title(t("app.title"))
+        self.root.title(f'{t("app.title")}  v{__version__}')
         self.lbl_screen.configure(text=t("label.screen"))
         self.lbl_game.configure(text=t("label.game"))
         self.lbl_side.configure(text=t("label.side"))
@@ -844,6 +845,7 @@ class GameReaderApp:
             messagebox.showerror(t("msg.title.auto_follow"), t("msg.auto_follow_failed", err=exc))
             return
 
+        self._auto_warned = False
         self._append(t("log.auto_on"))
         self.root.after(150, self._auto_tick)
 
@@ -853,8 +855,13 @@ class GameReaderApp:
         try:
             if self._watcher.poll() and not self._busy:
                 self._on_recognize()
+            self._auto_warned = False
         except Exception as exc:
-            logger.warning("自动跟随时识别失败，已跳过这一次（下一轮仍会重试）: %s", exc)
+            # 每 120ms 轮询一次，持续失败时不能每次都刷日志——一次会话只警告一次
+            # polls every 120ms; warn once per auto-follow session, not on every poll
+            if not getattr(self, "_auto_warned", False):
+                self._auto_warned = True
+                logger.warning("自动跟随时识别失败，已跳过这一次（下一轮仍会重试）: %s", exc)
         if self.auto_var.get():
             self.root.after(120, self._auto_tick)
 
@@ -1530,15 +1537,6 @@ class GameReaderApp:
             logger.debug("关闭 KataGo 失败: %s", exc)
         self.root.destroy()
 
-
-def _shrink_quad(quad, ratio: float) -> list[list[float]]:
-    """围绕中心缩放四边形，用来把「线框」变成「格心包络」。
-
-    Scale a quad about its center; turns a border outline into a per-cell envelope.
-    """
-    pts = np.asarray(quad, dtype=np.float32).reshape(4, 2)
-    center = pts.mean(axis=0)
-    return (center + (pts - center) * ratio).tolist()
 
 
 def main() -> int:

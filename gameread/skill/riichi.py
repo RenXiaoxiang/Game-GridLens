@@ -133,11 +133,6 @@ def _is_simple(index: int) -> bool:
     return not _is_terminal(index)
 
 
-def _suit_of(index: int) -> str | None:
-    if index < 0 or index >= 27:
-        return None
-    return SUITS[index // 9]
-
 
 def _suit_id(index: int) -> int:
     """数牌的花色序号 0/1/2；字牌返回 -1。

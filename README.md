@@ -40,6 +40,7 @@ Game-GridLens 是一个纯图像的游戏画面读取与局面解读工具。它
 
 ```bash
 pip install -r requirements.txt
+python run.py --version      # 看版本
 python run.py --gui
 ```
 
@@ -51,9 +52,10 @@ python run.py --gui
 python tools/selftest.py          # 合成图逐格比对，28/28
 python tools/config_test.py       # 配置校验 / 采样一致性，41/41
 python tools/safety_test.py       # 安全与数据安全，21/21
-python tools/logic_test.py        # 识别正确性，52/52
-python tools/riichi_test.py       # 立直役种与点数，30/30
+python tools/logic_test.py        # 识别正确性，58/58
+python tools/riichi_test.py       # 立直役种 / 符 / 点数 / 听牌形状，55/55
 python tools/gui_test.py          # 界面线程安全 / 退出清理，12/12
+python tools/sources_test.py      # 输入源：视频 / 图片序列 / 关闭行为，18/18
 python tools/make_samples.py      # 生成离线样例
 ```
 
@@ -115,9 +117,11 @@ tools/
   preflight.py       推送前门禁：泄露 / 注释 / 更新记录 / README 同步 / 测试
   selftest.py        合成图自测，不需要游戏
   config_test.py     配置校验 / 图像采样 / 越界裁剪的回归测试
+  sources_test.py    输入源：视频 / 图片序列 / 单图 / 关闭行为
   make_samples.py    生成离线样例
   make_demo_video.py 生成演示视频 / 图片序列
 run.py               入口：python run.py --game xxx
+build_version.py     打包用：从源码读版本号，生成 exe 的文件属性
 .github/workflows/   CI：push / PR 自动跑推送前门禁
 ```
 
@@ -252,9 +256,10 @@ python tools/selftest.py
 ```bash
 python tools/config_test.py        # 41/41
 python tools/safety_test.py        # 21/21  安全与数据安全
-python tools/logic_test.py         # 52/52  识别正确性
-python tools/riichi_test.py        # 30/30  立直役种与点数
+python tools/logic_test.py         # 58/58  识别正确性
+python tools/riichi_test.py        # 55/55  立直役种 / 符 / 点数 / 听牌形状
 python tools/gui_test.py           # 12/12  界面线程安全（无头跑，不弹窗）
+python tools/sources_test.py       # 18/18  输入源：视频 / 图片序列 / 关闭行为
 ```
 
 再生成离线样例，验证整条 CLI 链路：
@@ -749,7 +754,7 @@ python tools/preflight.py          # 泄露 / 注释 / 更新记录 / README 同
 python tools/preflight.py --fast   # 只查文本类，跳过编译和测试
 ```
 
-`python tools/logic_test.py`（52 项）专门盯着「算错但不报错」这类问题，每一条
+`python tools/logic_test.py`（58 项）专门盯着「算错但不报错」这类问题，每一条
 都写着修复前会得到什么错误结论：
 
 | 曾经的问题 | 修复前的错误表现 |
@@ -769,7 +774,7 @@ python tools/preflight.py --fast   # 只查文本类，跳过编译和测试
 
 ### 立直麻将
 
-`python tools/riichi_test.py`（30 项）。判断役种需要先把牌拆成「面子 + 雀头」，
+`python tools/riichi_test.py`（55 项）。判断役种需要先把牌拆成「面子 + 雀头」，
 因为光看每张牌出现几次区分不出顺子和刻子。现在的做法是枚举所有拆法、每种算一遍
 役、取番数最高的那种（日麻的标准记分原则）。
 
@@ -1005,6 +1010,16 @@ Grabber（截图） → Adapter.read（识别） → GameState（JSON） → ove
 > 「以前算出错误结论、现在结果会变」的部分。只改注释可以不写。
 > 推送前用 `python tools/preflight.py` 检查这条例有没有补。
 
+### 2026-12-11 · v0.2.0：版本号体系与重新打包
+
+- **版本号有唯一来源**：`gameread/__init__.py` 的 `__version__`（现为 `0.2.0`）。
+  界面标题、`--version`、exe 右键属性三处都从它读，不再各写一份
+- `python run.py --version` → `gameread 0.2.0`
+- 打包出来的 **exe 文件属性**现在带真实版本（以前固定是 `1.0.0`，和代码对不上）
+- 新增 `build_version.py`：从源码读版本并转成 Windows 需要的四段数字，
+  两个 spec 共用
+- 重新打包 `dist/Game-GridLens/`，并跑通打包版的冒烟测试
+
 ### 2026-12-11 · 死代码清理 / 役满叠加 / 杠符 / 听牌形状
 
 **立直麻将**
@@ -1147,7 +1162,7 @@ Grabber（截图） → Adapter.read（识别） → GameState（JSON） → ove
   出现「代码认了、校验不认」
 - 棋盘自动定位参数可在 `configs/<游戏>.json` 的 `detect` 块里覆盖
 - 新增 5 个测试工具：`config_test` / `safety_test` / `logic_test` /
-  `riichi_test` / `gui_test`，共 255 项断言
+  `riichi_test` / `gui_test` / `sources_test`，共 320 项断言
 - 公开 API 的 docstring 覆盖率 **58% → 100%**（184/319 → 341/341，统计口径：
   排除单下划线私有函数）。另有 93 个私有辅助函数仍未写（价值较低）
 

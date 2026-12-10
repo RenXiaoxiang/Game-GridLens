@@ -418,15 +418,6 @@ class TemplateBank:
         )
 
 
-# ------------------------------------------------------------- 几何小工具 / geometry helpers
-def quadrilateral_area(quad: np.ndarray) -> float:
-    """四边形面积（鞋带公式，返回绝对值）。
-
-    Quad area via the shoelace formula, returned as an absolute value.
-    """
-    pts = np.asarray(quad, dtype=np.float32).reshape(-1, 2)
-    return float(abs(cv2.contourArea(pts)))
-
 
 
 def find_rect_contours(

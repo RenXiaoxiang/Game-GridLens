@@ -9,7 +9,18 @@
 opencv 这种大依赖会慢 3~5 秒）。分发时整个 Game-GridLens 文件夹一起给。
 """
 
+import sys
 from pathlib import Path
+
+from PyInstaller.utils.win32.versioninfo import (
+    FixedFileInfo,
+    StringFileInfo,
+    StringStruct,
+    StringTable,
+    VarFileInfo,
+    VarStruct,
+    VSVersionInfo,
+)
 
 ROOT = Path(SPECPATH)
 
@@ -32,6 +43,46 @@ hidden = [
     "tkinter.messagebox",
     "numpy",
 ]
+
+# 版本号：从 gameread/__init__.py 读，不另写一份
+# version comes from gameread/__init__.py; there is no second copy
+sys.path.insert(0, str(ROOT))
+from build_version import read_version, version_tuple  # noqa: E402
+
+VERSION = read_version(ROOT)
+VERSION_4 = version_tuple(VERSION)
+
+version_info = VSVersionInfo(
+    ffi=FixedFileInfo(
+        filevers=VERSION_4,
+        prodvers=VERSION_4,
+        mask=0x3F,
+        flags=0x0,
+        OS=0x40004,
+        fileType=0x1,
+        subtype=0x0,
+        date=(0, 0),
+    ),
+    kids=[
+        StringFileInfo(
+            [
+                StringTable(
+                    "080404B0",              # 简体中文 / zh-CN, Unicode
+                    [
+                        StringStruct("CompanyName", "Game-GridLens"),
+                        StringStruct("FileDescription", "Game-GridLens 游戏画面识别"),
+                        StringStruct("FileVersion", VERSION),
+                        StringStruct("InternalName", "Game-GridLens"),
+                        StringStruct("OriginalFilename", "Game-GridLens.exe"),
+                        StringStruct("ProductName", "Game-GridLens"),
+                        StringStruct("ProductVersion", VERSION),
+                    ],
+                )
+            ]
+        ),
+        VarFileInfo([VarStruct("Translation", [0x0804, 1200])]),
+    ],
+)
 
 a = Analysis(
     ["run.py"],
@@ -59,6 +110,7 @@ exe = EXE(
     strip=False,
     upx=False,
     console=False,          # 双击直接进界面，不弹黑框
+    version=version_info,   # exe 右键属性里的版本号
     disable_windowed_traceback=False,
     argv_emulation=False,
     target_arch=None,

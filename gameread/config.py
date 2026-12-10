@@ -75,10 +75,22 @@ def save_config(path: str | Path, cfg: dict) -> Path:
     user's config lost for good.
     """
     p = Path(path)
-    if not p.is_absolute():
-        p = CONFIG_DIR / p
-    if not p.suffix:
-        p = p.with_suffix(".json")
+    if p.is_absolute():
+        # 绝对路径是调用方自己指定的（测试、显式导出），照写
+        # an absolute path is the caller's explicit choice (tests, explicit export)
+        if not p.suffix:
+            p = p.with_suffix(".json")
+    else:
+        # 相对名字只允许落在 configs/ 里。以前 ``CONFIG_DIR / "../../evil.json"``
+        # 会一路走到项目外面去——现在先把 .. 解析掉再确认没越界。
+        # A relative name must stay inside configs/. The old code let
+        # ``CONFIG_DIR / "../../evil.json"`` escape the project entirely, so the
+        # path is resolved first and then checked.
+        p = (CONFIG_DIR / p).resolve()
+        if p.parent != CONFIG_DIR.resolve() and CONFIG_DIR.resolve() not in p.parents:
+            raise ValueError(f"配置路径必须落在 configs/ 内: {path}")
+        if not p.suffix:
+            p = p.with_suffix(".json")
     p.parent.mkdir(parents=True, exist_ok=True)
 
     tmp = p.with_name(p.name + ".tmp")

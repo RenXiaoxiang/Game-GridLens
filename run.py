@@ -9,9 +9,49 @@
 规则：不带任何参数时进界面；带了参数就走命令行。
 """
 
+import os
 import sys
 import traceback
 from datetime import datetime
+
+
+def _attach_console() -> None:
+    """打包版是窗口程序（console=False），命令行模式下没有 stdout。
+
+    双击进界面时 stdout 本来就该是空的；但用 ``Game-GridLens.exe --image x.png``
+    这种命令行用法时，输出得有地方去。这里在**有父控制台**时挂回去。
+    挂不上（从资源管理器双击、没有控制台）就保持原样，不影响界面。
+
+    The packaged build is a windowed app (console=False), so command-line mode has
+    no stdout. Double-clicking into the UI should stay silent, but
+    ``Game-GridLens.exe --image x.png`` needs somewhere to print. Attach back to
+    the parent console when there is one; if there is none (launched from Explorer)
+    nothing changes and the UI is unaffected.
+    """
+    if os.name != "nt":
+        return
+    if sys.stdout is not None and sys.stderr is not None:
+        return
+    try:
+        import ctypes
+
+        ATTACH_PARENT_PROCESS = -1
+        if not ctypes.windll.kernel32.AttachConsole(ATTACH_PARENT_PROCESS):
+            return
+        for name, mode in (("stdout", "w"), ("stderr", "w")):
+            try:
+                stream = open("CONOUT$", mode, encoding="utf-8", errors="replace", buffering=1)
+            except OSError:
+                continue
+            setattr(sys, name, stream)
+    except Exception:
+        # 挂不上就算了，界面照常用 / if attaching fails, the UI still works
+        pass
+
+
+# 必须在任何输出之前：--version / --help 都依赖 stdout
+# must run before any output: --version and --help both need stdout
+_attach_console()
 
 # 控制台默认是 GBK，输出对勾、日文等字符会崩，统一成 UTF-8
 # console defaults to GBK; checkmarks and Japanese text would crash — force UTF-8

@@ -35,11 +35,6 @@ LABELS = {
 }
 
 
-def shrink(quad, ratio):
-    pts = np.asarray(quad, np.float32).reshape(4, 2)
-    center = pts.mean(axis=0)
-    return (center + (pts - center) * ratio).tolist()
-
 
 def main() -> int:
     if not REAL.is_dir():

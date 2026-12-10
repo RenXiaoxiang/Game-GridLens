@@ -47,7 +47,17 @@ LEAK_PATTERNS = [
     (re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"), "私钥"),
     (re.compile(r"(?i)\b(password|passwd|secret)\s*[:=]\s*[\"'][^\"']{6,}[\"']"), "硬编码口令"),
     (re.compile(r"\bRTX\s?\d{4}\b|GTX\s?\d{4}\b|Radeon\s?RX\s?\d{4}\b"), "显卡型号（环境指纹）"),
+    (re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b"), "IP 地址"),
 ]
+
+#: 不算泄露的 IP：回环、全零、内网段、广播，以及版本号常见的 x.y.z.0 写法
+#: IPs that are not leaks: loopback, all-zero, private ranges, broadcast, and the
+#: x.y.z.0 shape that version strings use
+_SAFE_IP = re.compile(
+    r"^(?:127\.|0\.|10\.|192\.168\.|169\.254\.|255\.)"
+    r"|^172\.(?:1[6-9]|2\d|3[01])\."
+    r"|\.0$"
+)
 
 #: 允许出现的占位/回环写法（命中后如果只含这些就放过）
 # allowed placeholder / loopback spellings (pass when the hit only contains these)
@@ -194,9 +204,13 @@ def check_leaks(report: Report, explain: bool) -> None:
             if any(hint in line for hint in ALLOWED_HINTS):
                 continue
             for pattern, label in LEAK_PATTERNS:
-                if pattern.search(line):
-                    problems.append(f"{rel}:{lineno} {label}")
-                    break
+                match = pattern.search(line)
+                if not match:
+                    continue
+                if label == "IP 地址" and _SAFE_IP.search(match.group(0)):
+                    continue
+                problems.append(f"{rel}:{lineno} {label}")
+                break
 
     # b) 不该被跟踪的运行时产物 / runtime artifacts that must not be tracked
     for rel in _tracked_files():
