@@ -14,6 +14,8 @@
 
 from __future__ import annotations
 
+import re
+
 import numpy as np
 
 from .. import vision
@@ -91,8 +93,15 @@ class HearthstoneAdapter(GameAdapter):
             ).strip()
         except Exception:
             return None
-        digits = "".join(ch for ch in text if ch.isdigit())
-        return int(digits) if digits else None
+        # 只取**第一段连续数字**。以前是把区域里所有数字拼成一个整数：
+        # 英雄区同时显示攻击力和血量时 "30" + "5" 会变成 305，法力区的刻度
+        # 也会被算进去，得到一个不可能的数值而且不报错。
+        match = re.search(r"\d+", text)
+        if not match:
+            return None
+        value = int(match.group())
+        # 再按游戏常识夹一下：炉石血/攻/法力都在 0~99
+        return value if 0 <= value <= 99 else None
 
     # ------------------------------------------------------------------ 主流程
     def read(self, frame: np.ndarray) -> GameState:

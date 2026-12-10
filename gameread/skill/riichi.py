@@ -8,10 +8,26 @@
     番 (han)       —— 役的等级，越高点数越大
     符 (fu)        —— 点数计算的基数
     门前清 (menzen) —— 没有吃碰，只有暗杠
+
+实现思路
+--------
+判断平和、一杯口、三色、一气、对对和、三暗刻这些役，必须先知道手牌是
+怎么分成「面子 + 雀头」的——光看每张牌出现几次区分不出顺子和刻子。
+所以这里先把手牌**拆解**成若干种可能的组合（一副牌可能有多解），逐种算役，
+取番数最高的那种（这是日麻的标准记分原则）。
+
+刻意简化、并在返回值里标出来的地方
+----------------------------------
+- 不判断听牌形状（两面/嵌张/边张）：看不到「和牌是哪张」就无法确定，
+  平和按「四组顺子 + 非役牌雀头」近似，可能高估。
+- 杠按刻子处理符数（2/4 与 8/16 的差别不做）。
+- 不算宝牌、本场、立直棒。
+- 多个役满同时成立时，``points`` 只按「单次役满」封顶（不像实战那样叠加）。
 """
 
 from __future__ import annotations
 
+import math
 from collections import Counter
 
 from .mahjong import SUITS, tile_index
@@ -58,9 +74,18 @@ YAKU: dict[str, tuple[str, str, int, int, str]] = {
 # 幺九牌（1/9 数牌 + 字牌）
 TERMINAL_INDICES = {0, 8, 9, 17, 18, 26} | set(range(27, 34))
 # 三元牌 白/发/中
-DRAGON_NAMES = {"白", "发", "中"}
-# 风牌
-WIND_NAMES = {"东", "南", "西", "北"}
+DRAGON_NAMES = ("白", "发", "中")
+# 风牌 东/南/西/北
+WIND_NAMES = ("东", "南", "西", "北")
+# 绿一色允许的牌：2/3/4/6/8 索 + 发
+GREEN_INDICES = {19, 20, 21, 23, 25, 32}
+
+_HONOR_ORDER = ("东", "南", "西", "北", "白", "发", "中")
+
+
+def _honor_index(name: str) -> int:
+    """字牌名 -> 索引（东=27, 南=28, 西=29, 北=30, 白=31, 发=32, 中=33）。"""
+    return 27 + _HONOR_ORDER.index(name)
 
 
 def _is_terminal(index: int) -> bool:
@@ -81,6 +106,11 @@ def _suit_of(index: int) -> str | None:
     return SUITS[index // 9]
 
 
+def _suit_id(index: int) -> int:
+    """数牌的花色序号 0/1/2；字牌返回 -1。"""
+    return index // 9 if 0 <= index < 27 else -1
+
+
 def _rank_of(index: int) -> int | None:
     if index < 0 or index >= 27:
         return None
@@ -88,12 +118,267 @@ def _rank_of(index: int) -> int | None:
 
 
 def _all_tiles(hand: list[str], melds: list[str] | None = None) -> list[int]:
+    """手牌 + 副露 -> 牌索引列表（无法识别的牌直接跳过）。"""
     out = []
     for card in list(hand) + list(melds or []):
         idx = tile_index(card)
         if idx is not None:
             out.append(idx)
     return out
+
+
+# --------------------------------------------------------------------- 拆解
+def _split_open_melds(melds: list[str] | None) -> list[tuple[str, int]]:
+    """把平铺的副露牌切成一组组面子。
+
+    调用方给的是**一张平铺的牌列表**（不分组），这里按「4 张相同 = 杠、
+    3 张相同 = 刻子、3 张连续 = 顺子」的判断贪心切分。排序后再切会丢掉
+    组边界，但役种判断只关心「有哪些面子」，不受影响。
+    """
+    tiles = sorted(t for t in (_all_tiles([], melds)) if t is not None)
+    groups: list[tuple[str, int]] = []
+    i = 0
+    while i < len(tiles):
+        if i + 3 < len(tiles) and len({tiles[i], tiles[i + 1], tiles[i + 2], tiles[i + 3]}) == 1:
+            groups.append(("kong", tiles[i]))
+            i += 4
+            continue
+        if i + 2 < len(tiles):
+            a, b, c = tiles[i], tiles[i + 1], tiles[i + 2]
+            if a == b == c:
+                groups.append(("triplet", a))
+            elif b == a + 1 and c == a + 2 and _suit_id(a) == _suit_id(c) and a < 27:
+                groups.append(("run", a))
+            else:
+                # 认不出的组合当成顺子处理，至少不影响其它役的判定
+                groups.append(("run", a))
+            i += 3
+            continue
+        break
+    return groups
+
+
+def _decompose(counts: list[int], need_melds: int) -> list[tuple[list[tuple[str, int]], int]]:
+    """枚举「need_melds 组面子 + 1 个雀头」的所有拆法。
+
+    返回 ``[(面子列表, 雀头索引), ...]``。一副牌可能有多解（比如 111222333
+    既能全拆刻子也能全拆顺子），日麻记分时会挑番数最高的那种。
+    """
+    results: list[tuple[list[tuple[str, int]], int]] = []
+    melds: list[tuple[str, int]] = []
+
+    def next_tile(start: int) -> int:
+        i = start
+        while i < 34 and counts[i] == 0:
+            i += 1
+        return i
+
+    def walk(start: int, need: int, pair: int | None) -> None:
+        if len(results) > 200:  # 防御：极端牌型别把递归炸掉
+            return
+        if need == 0 and pair is not None:
+            if all(c == 0 for c in counts):
+                results.append((list(melds), pair))
+            return
+
+        i = next_tile(start)
+        if i == 34:
+            return
+
+        # 先试「当雀头」
+        if pair is None and counts[i] >= 2:
+            counts[i] -= 2
+            walk(i, need, i)
+            counts[i] += 2
+
+        if need == 0:
+            return
+
+        # 刻子
+        if counts[i] >= 3:
+            counts[i] -= 3
+            melds.append(("triplet", i))
+            walk(i, need - 1, pair)
+            melds.pop()
+            counts[i] += 3
+
+        # 顺子（字牌不能成顺）
+        if i < 27 and i % 9 <= 6 and counts[i + 1] and counts[i + 2]:
+            for d in (0, 1, 2):
+                counts[i + d] -= 1
+            melds.append(("run", i))
+            walk(i, need - 1, pair)
+            melds.pop()
+            for d in (0, 1, 2):
+                counts[i + d] += 1
+
+    walk(0, need_melds, None)
+    return results
+
+
+# --------------------------------------------------------------------- 役种
+def _melds_have_terminal(meld: tuple[str, int]) -> bool:
+    """这组面子里有没有幺九牌。"""
+    kind, start = meld
+    if kind == "run":
+        return _is_terminal(start) or _is_terminal(start + 2)
+    return _is_terminal(start)
+
+
+def _parse_yaku(
+    *,
+    melds: list[tuple[str, int]],
+    open_count: int,
+    pair: int,
+    tiles: list[int],
+    counts: Counter,
+    closed: bool,
+    tsumo: bool,
+    riichi: bool,
+    ippatsu: bool,
+    round_wind: str | None,
+    seat_wind: str | None,
+) -> list[str]:
+    """按一种具体的拆法判断成立哪些役，返回役 id 列表。"""
+    found: list[str] = []
+
+    def add(yaku_id: str) -> None:
+        if yaku_id not in found:
+            found.append(yaku_id)
+
+    total_melds = len(melds)
+    runs = [m for m in melds if m[0] == "run"]
+    triplets = [m for m in melds if m[0] in ("triplet", "kong")]
+    # all_melds = 副露组在前 + 暗牌拆出来的组在后，所以前 open_count 组是明的
+    concealed_triplets = sum(
+        1 for i, m in enumerate(melds) if i >= open_count and m[0] in ("triplet", "kong")
+    )
+
+    # ---- 状态类
+    if closed and riichi:
+        add("riichi")
+        if ippatsu:
+            add("ippatsu")
+    if closed and tsumo:
+        add("tsumo")
+
+    # ---- 牌面构成类
+    if all(_is_simple(i) for i in tiles):
+        add("tanyao")
+
+    if all(_is_terminal(i) for i in tiles):
+        add("honroutou")
+        if not any(_is_honor(i) for i in tiles):
+            add("chinroutou")
+
+    suits = {_suit_id(i) for i in tiles if not _is_honor(i)}
+    has_honor = any(_is_honor(i) for i in tiles)
+    if len(suits) == 1:
+        add("honitsu" if has_honor else "chinitsu")
+
+    if all(_is_honor(i) for i in tiles):
+        add("tsuuiisou")
+    if all(i in GREEN_INDICES for i in tiles):
+        add("ryuuiisou")
+
+    # ---- 顺子类
+    run_keys = Counter(start for _kind, start in runs)
+    if closed:
+        identical_pairs = sum(n // 2 for n in run_keys.values())
+        if identical_pairs >= 2:
+            add("ryanpeikou")
+        elif identical_pairs == 1:
+            add("iipeikou")
+
+    # 三色同顺：三种花色、同一数字开头
+    run_ranks = Counter((_rank_of(start), _suit_id(start)) for _kind, start in runs)
+    for rank in range(1, 8):
+        if sum(1 for suit in range(3) if run_ranks.get((rank, suit))) >= 3:
+            add("sanshoku")
+            break
+
+    # 一气通贯：同花色 123 + 456 + 789
+    for suit in range(3):
+        if run_ranks.get((1, suit)) and run_ranks.get((4, suit)) and run_ranks.get((7, suit)):
+            add("ittsu")
+            break
+
+    # ---- 刻子类
+    if total_melds and len(triplets) == total_melds:
+        add("toitoi")
+    if concealed_triplets >= 3:
+        add("sanankou")
+    if concealed_triplets >= 4:
+        add("suuankou")
+
+    trip_ranks = Counter((_rank_of(start), _suit_id(start)) for _kind, start in triplets)
+    for rank in range(1, 10):
+        if sum(1 for suit in range(3) if trip_ranks.get((rank, suit))) >= 3:
+            add("sanshoku_doukou")
+            break
+
+    # ---- 幺九系（每组都含幺九牌）
+    if total_melds and all(_melds_have_terminal(m) for m in melds):
+        if _is_terminal(pair):
+            add("junchan" if not has_honor else "chanta")
+
+    # ---- 三元牌 / 风牌
+    dragon_triplets = [n for n in DRAGON_NAMES if counts.get(_honor_index(n), 0) >= 3]
+    if len(dragon_triplets) == 3:
+        add("daisangen")
+    elif len(dragon_triplets) == 2 and any(
+        counts.get(_honor_index(n), 0) == 2 for n in DRAGON_NAMES
+    ):
+        add("shousangen")
+
+    wind_triplets = [n for n in WIND_NAMES if counts.get(_honor_index(n), 0) >= 3]
+    if len(wind_triplets) == 4:
+        add("daisuushii")
+    elif len(wind_triplets) == 3:
+        # 小四喜还要求剩下那一种风牌是对子。原先只数「三个风刻」就判役满，
+        # 于是「东东东 南南南 西西西 + 普通雀头」这种 3 副风刻会被错判成役满。
+        rest = [n for n in WIND_NAMES if n not in wind_triplets]
+        if any(counts.get(_honor_index(n), 0) == 2 for n in rest):
+            add("shousuushii")
+
+    for name, key in (("白", "yakuhai_haku"), ("发", "yakuhai_hatsu"), ("中", "yakuhai_chun")):
+        if counts.get(_honor_index(name), 0) >= 3:
+            add(key)
+    if round_wind in WIND_NAMES and counts.get(_honor_index(round_wind), 0) >= 3:
+        add("yakuhai_round")
+    if seat_wind in WIND_NAMES and counts.get(_honor_index(seat_wind), 0) >= 3:
+        add("yakuhai_seat")
+
+    # ---- 平和：四组顺子 + 非役牌雀头
+    # （看不到「和牌是哪张」，所以按这个近似判；可能高估，已在模块文档说明）
+    if closed and total_melds == 4 and len(runs) == 4:
+        pair_dragon = 31 <= pair <= 33
+        pair_wind = _HONOR_ORDER[pair - 27] if 27 <= pair <= 30 else None
+        if pair_wind is None:
+            pair_is_yakuhai = pair_dragon
+        else:
+            # 风牌雀头只有在「明确知道场风/自风，且两个都不是它」时才算非役牌。
+            # 场风/自风未知时保守地按役牌处理——否则会给平和多发一番。
+            winds_known = round_wind in WIND_NAMES or seat_wind in WIND_NAMES
+            pair_is_yakuhai = (not winds_known) or pair_wind in (round_wind, seat_wind)
+        if not pair_is_yakuhai:
+            add("pinfu")
+
+    return found
+
+
+def _is_chiitoi(counts: Counter) -> bool:
+    """七对子：正好 7 种牌各 2 张。"""
+    return len(counts) == 7 and all(n == 2 for n in counts.values())
+
+
+def _is_kokushi(counts: Counter) -> bool:
+    """国士无双：13 种幺九牌齐全，且其中一种成对。"""
+    if len(counts) != 13:
+        return False
+    if not all(_is_terminal(i) for i in counts):
+        return False
+    return any(n >= 2 for n in counts.values())
 
 
 def detect_yaku(
@@ -103,84 +388,77 @@ def detect_yaku(
     closed: bool = True,
     tsumo: bool = False,
     riichi: bool = False,
+    ippatsu: bool = False,
+    round_wind: str | None = None,
+    seat_wind: str | None = None,
 ) -> dict:
     """判断和牌时成立了哪些役。
 
     这是「能看出来的部分」——只根据手牌、副露和几个已知状态判断，
     不推断对手、不算宝牌（宝牌要额外看指示牌）。
+
+    一副牌可能有多种拆法，这里每种都算一遍，取**番数最高**的那种（日麻的
+    标准记分原则）。``round_wind`` / ``seat_wind`` 传了才判场风/自风役牌。
     """
     tiles = _all_tiles(hand, melds)
     if not tiles:
         return {"yaku": [], "han": 0, "closed": closed}
 
     counts = Counter(tiles)
-    suits = Counter(_suit_of(i) for i in tiles if _suit_of(i))
-    honors = sum(1 for i in tiles if _is_honor(i))
-    found: list[str] = []
-    han = 0
+    open_groups = _split_open_melds(melds)
+    open_count = len(open_groups)
+    need_melds = 4 - open_count
 
-    def add(yaku_id: str) -> None:
-        """记下一个成立的役，并按门清/副露累加番数。"""
-        nonlocal han
-        info = YAKU[yaku_id]
-        value = info[2] if closed else info[3]
-        if value > 0:
-            found.append(yaku_id)
-            han += value
+    candidates: list[list[str]] = []
 
-    # ---- 门前清限定的役
-    if closed and riichi:
-        add("riichi")
-    if closed and tsumo:
-        add("tsumo")
+    # 特殊牌型：七对子 / 国士无双（都要求门前清，且不走常规拆解）
+    if closed and not open_count:
+        if _is_chiitoi(counts):
+            candidates.append(["chiitoi"])
+        if _is_kokushi(counts):
+            candidates.append(["kokushi"])
 
-    # ---- 断幺九：全部是 2~8
-    if all(_is_simple(i) for i in tiles):
-        add("tanyao")
+    # 常规牌型
+    closed_counts = list(counts.elements())
+    base_counts = [0] * 34
+    for idx in closed_counts:
+        base_counts[idx] += 1
+    # 副露那部分已经从手牌里扣掉了，所以只需要拆「剩下的暗牌」
+    for meld_tiles in open_groups:
+        kind, start = meld_tiles
+        used = (start, start + 1, start + 2) if kind == "run" else (start, start, start)
+        for u in used:
+            if 0 <= u < 34 and base_counts[u] > 0:
+                base_counts[u] -= 1
 
-    # ---- 幺九系
-    if all(_is_terminal(i) for i in tiles):
-        add("honroutou")
-        if honors == 0:
-            add("chinroutou")
+    if need_melds >= 0 and all(c >= 0 for c in base_counts):
+        for parsed_melds, pair in _decompose(base_counts, need_melds):
+            all_melds = list(open_groups) + list(parsed_melds)
+            candidates.append(
+                _parse_yaku(
+                    melds=all_melds,
+                    open_count=open_count,
+                    pair=pair,
+                    tiles=tiles,
+                    counts=counts,
+                    closed=closed,
+                    tsumo=tsumo,
+                    riichi=riichi,
+                    ippatsu=ippatsu,
+                    round_wind=round_wind,
+                    seat_wind=seat_wind,
+                )
+            )
 
-    # ---- 清一色 / 混一色
-    if len(suits) == 1:
-        if honors > 0:
-            add("honitsu")
-        else:
-            add("chinitsu")
+    def han_of(ids: list[str]) -> int:
+        return sum(YAKU[y][2] if closed else YAKU[y][3] for y in ids)
 
-    # ---- 字牌系
-    if honors == len(tiles):
-        add("tsuuiisou")
+    if not candidates:
+        best: list[str] = []
+    else:
+        best = max(candidates, key=han_of)
 
-    dragon_triplets = sum(1 for n in DRAGON_NAMES if counts.get(_honor_index(n), 0) >= 3)
-    if dragon_triplets == 3:
-        add("daisangen")
-
-    wind_triplets = sum(1 for n in WIND_NAMES if counts.get(_honor_index(n), 0) >= 3)
-    if wind_triplets == 4:
-        add("daisuushii")
-    elif wind_triplets == 3:
-        add("shousuushii")
-
-    # ---- 七对子
-    pairs = sum(1 for n in counts.values() if n == 2)
-    if closed and pairs == 7 and len(counts) == 7:
-        add("chiitoi")
-
-    # ---- 国士无双
-    if closed and len(counts) == 13 and all(_is_terminal(i) for i in counts) and any(
-        n >= 2 for n in counts.values()
-    ):
-        add("kokushi")
-
-    # ---- 三元牌刻子（每种单独算役牌）
-    for name, key in (("白", "yakuhai_haku"), ("发", "yakuhai_hatsu"), ("中", "yakuhai_chun")):
-        if counts.get(_honor_index(name), 0) >= 3:
-            add(key)
-
+    han = han_of(best)
     yaku_list = [
         {
             "id": y,
@@ -189,16 +467,19 @@ def detect_yaku(
             "han": YAKU[y][2] if closed else YAKU[y][3],
             "note": YAKU[y][4],
         }
-        for y in found
+        for y in best
     ]
     yaku_list.sort(key=lambda x: -x["han"])
     return {"yaku": yaku_list, "han": han, "closed": closed}
 
 
-def _honor_index(name: str) -> int:
-    """字牌名 -> 索引（东=27, 南=28, 西=29, 北=30, 白=31, 发=32, 中=33）。"""
-    order = ["东", "南", "西", "北", "白", "发", "中"]
-    return 27 + order.index(name)
+# --------------------------------------------------------------------- 符数
+def _triplet_fu(index: int, *, concealed: bool) -> int:
+    """刻子/杠的符数（杠按刻子算，见模块文档的简化说明）。"""
+    simple = not _is_terminal(index)
+    if concealed:
+        return 4 if simple else 8
+    return 2 if simple else 4
 
 
 def fu(
@@ -210,30 +491,76 @@ def fu(
     pair_is_yakuhai: bool = False,
     wait_type: str = "ryanmen",
 ) -> int:
-    """算符数（简化版，覆盖常见情况）。
+    """算符数。
+
+    覆盖常见情况：底符 20、门前清荣和 +10、自摸 +2、刻子符、役牌雀头 +2、
+    听牌形状（嵌张/边张/单骑）+2；七对子固定 25 符；最后向上取整到 10。
 
     ``wait_type`` 取值：``ryanmen`` 两面、``kanchan`` 嵌张、``penchan`` 边张、
     ``shampon`` 双碰、``tanki`` 单骑。
     """
+    tiles = _all_tiles(hand, melds)
+    if not tiles:
+        return 20
+
+    counts = Counter(tiles)
     base = 20
-    if closed and tsumo:
-        base += 2
-    elif not closed and not tsumo:
-        base += 0
-    if closed and not tsumo:
-        base += 10  # 门前清荣和
-    if wait_type in ("kanchan", "penchan", "tanki"):
-        base += 2
+    if closed:
+        base += 10 if not tsumo else 2
+    elif tsumo:
+        base += 2  # 副露自摸 +2
+
+    open_groups = _split_open_melds(melds)
+    closed_counts = list(counts.elements())
+    base_counts = [0] * 34
+    for idx in closed_counts:
+        base_counts[idx] += 1
+    for kind, start in open_groups:
+        used = (start, start + 1, start + 2) if kind == "run" else (start, start, start)
+        for u in used:
+            if 0 <= u < 34 and base_counts[u] > 0:
+                base_counts[u] -= 1
+
+    decomps = _decompose(base_counts, 4 - len(open_groups))
+    if not decomps:
+        # 拆不成标准型但确实是七对子 -> 固定 25 符。
+        # 注意二杯口那种「既能拆顺子又能拆对子」的手牌，要按二杯口算 30 符，
+        # 所以只有真的拆不开才走这里。
+        if closed and not open_groups and _is_chiitoi(counts):
+            return 25
+    if decomps:
+        parsed, _pair = max(
+            decomps,
+            key=lambda d: sum(
+                _triplet_fu(start, concealed=True) for kind, start in d[0] if kind != "run"
+            ),
+        )
+        for kind, start in parsed:
+            if kind != "run":
+                base += _triplet_fu(start, concealed=True)
+        for kind, start in open_groups:
+            if kind != "run":
+                base += _triplet_fu(start, concealed=False)
+
     if pair_is_yakuhai:
         base += 2
-    return base
+    if wait_type in ("kanchan", "penchan", "tanki"):
+        base += 2
+
+    return int(math.ceil(base / 10.0) * 10)
 
 
+# --------------------------------------------------------------------- 点数
 def points(han: int, fu_count: int, *, dealer: bool = False, tsumo: bool = False) -> int:
     """番 + 符 → 点数（只算总和，不含本场/立直棒）。
 
-    规则：满贯以上按番数封顶，其余按「符 × 2^(2+番)」计算。
+    返回的是**这一手牌全场的支付总额**：闲家荣和 base×4、闲家自摸 base×4
+    （庄家 2 份 + 两个闲家各 1 份）、庄家 base×6。结果向上取整到 100 点，
+    和实际记分一致（30 符 1 番闲家荣和是 1000，不是 960）。
     """
+    if han <= 0:
+        return 0
+
     if han >= 13:
         base = 8000  # 累计役满
     elif han >= 11:
@@ -245,12 +572,20 @@ def points(han: int, fu_count: int, *, dealer: bool = False, tsumo: bool = False
     elif han >= 5:
         base = 2000
     else:
-        base = fu_count * (2 ** (2 + han))
-        base = min(base, 2000)
+        base = min(fu_count * (2 ** (2 + han)), 2000)
 
-    if dealer:
-        return base * 6 if tsumo else base * 6
-    return base * 2 if tsumo else base * 4
+    def round100(value: float) -> int:
+        """日麻记分是「每家的支付额各自向上取整到 100 点」。"""
+        return int(math.ceil(value / 100.0) * 100)
+
+    if tsumo:
+        if dealer:
+            # 庄家自摸：三家各付 2×base
+            return round100(base * 2) * 3
+        # 闲家自摸：庄家付 2×base，两个闲家各付 base
+        return round100(base * 2) + round100(base) * 2
+    # 荣和：放铳的一家付全额
+    return round100(base * (6 if dealer else 4))
 
 
 def analyze_hand(
@@ -260,10 +595,22 @@ def analyze_hand(
     closed: bool = True,
     tsumo: bool = False,
     riichi: bool = False,
+    ippatsu: bool = False,
     dealer: bool = False,
+    round_wind: str | None = None,
+    seat_wind: str | None = None,
 ) -> dict:
     """一站式：役 + 番 + 符 + 点数估算。"""
-    info = detect_yaku(hand, melds, closed=closed, tsumo=tsumo, riichi=riichi)
+    info = detect_yaku(
+        hand,
+        melds,
+        closed=closed,
+        tsumo=tsumo,
+        riichi=riichi,
+        ippatsu=ippatsu,
+        round_wind=round_wind,
+        seat_wind=seat_wind,
+    )
     fu_count = fu(hand, melds, closed=closed, tsumo=tsumo)
     total = points(info["han"], fu_count, dealer=dealer, tsumo=tsumo) if info["han"] else 0
     return {

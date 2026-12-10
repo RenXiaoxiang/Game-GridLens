@@ -19,6 +19,7 @@
 
 from __future__ import annotations
 
+import cv2
 import numpy as np
 
 from .. import vision
@@ -32,6 +33,12 @@ DEFAULT_AREAS = {
     "melds": {"x": 0.68, "y": 0.795, "w": 0.30, "h": 0.10},
     "dora": {"x": 0.44, "y": 0.055, "w": 0.12, "h": 0.06},
 }
+
+
+#: 各家牌河相对「自己的视角」要旋转多少度。
+#: 侧家（左右）的牌河在画面里是竖着排的，先旋正再用同一套行列网格切，
+#: 逻辑就只用写一遍。可通过 ``areas.river_left.rotate`` 之类逐块覆盖。
+RIVER_ROTATE = {"self": 0, "right": -90, "top": 180, "left": 90}
 
 
 @register("mahjong_soul")
@@ -126,25 +133,64 @@ class MahjongSoulAdapter(GameAdapter):
             out.append((patch, (ox + left, oy, right - left, region.shape[0])))
         return out
 
-    def _read_river(self, frame: np.ndarray, area: dict) -> list[str]:
-        """读一块牌河，按「从左到右、从上到下」返回牌（就是打出顺序）。"""
+    def _tile_count(self, width: int, height: int) -> int:
+        """按牌的宽高比估一块区域里有几张横排的牌（至少 1 张）。"""
+        aspect = float(self.config.get("tile_aspect") or 0.63)
+        if width <= 0 or height <= 0:
+            return 1
+        tile_w = height * aspect  # 竖放的牌：宽 ≈ 高 × 宽高比
+        if tile_w <= 1:
+            return 1
+        return max(1, min(8, int(round(width / tile_w))))
+
+    def _read_river(self, frame: np.ndarray, area: dict, who: str = "self") -> list[str]:
+        """读一块牌河，按「从左到右、从上到下」返回牌（就是打出顺序）。
+
+        左右两家的牌河在画面里是竖着的：把整块区域旋正之后再用同一套行列
+        网格去切。以前四家共用横向 3×6 网格，侧家切出来的是残片，标签和张数
+        都不可信。
+
+        每块区域可以自带 ``rows`` / ``cols`` / ``rotate`` 覆盖默认值。
+        """
         box = region_px(area, frame.shape[1], frame.shape[0])
         if not box:
             return []
-        rows = int(self.config["river_rows"])
-        cols = int(self.config["river_cols"])
-        cell_w = box[2] / float(cols)
-        cell_h = box[3] / float(rows)
+
+        angle = area.get("rotate")
+        if angle is None:
+            angle = RIVER_ROTATE.get(who, 0)
+        region = vision.crop(frame, box)
+        try:
+            angle = int(angle) % 360
+        except (TypeError, ValueError):
+            angle = 0
+        if angle == 90:
+            region = cv2.rotate(region, cv2.ROTATE_90_COUNTERCLOCKWISE)
+        elif angle == 180:
+            region = cv2.rotate(region, cv2.ROTATE_180)
+        elif angle == 270:
+            region = cv2.rotate(region, cv2.ROTATE_90_CLOCKWISE)
+
+        rows = int(area.get("rows") or self.config["river_rows"])
+        cols = int(area.get("cols") or self.config["river_cols"])
+        if rows <= 0 or cols <= 0:
+            return []
+
+        cell_w = region.shape[1] / float(cols)
+        cell_h = region.shape[0] / float(rows)
         tiles: list[str] = []
         for r in range(rows):
             for c in range(cols):
                 cell = (
-                    int(box[0] + c * cell_w),
-                    int(box[1] + r * cell_h),
+                    int(c * cell_w),
+                    int(r * cell_h),
                     int(cell_w),
                     int(cell_h),
                 )
-                label, score = self._identify(vision.crop(frame, cell))
+                patch = vision.crop(region, cell)
+                if patch.size == 0:
+                    continue
+                label, score = self._identify(patch)
                 if label != "?" and score > 0:
                     tiles.append(label)
         return tiles
@@ -155,9 +201,12 @@ class MahjongSoulAdapter(GameAdapter):
         state = self._state(frame)
         h, w = frame.shape[:2]
         areas = self.config["areas"]
-        missing = [k for k in ("hand", "river") if not areas.get(k)]
-        if missing:
-            return state.fail(f"配置缺少区域: {missing}")
+        # hand 必需；river 只在「四家分区域一个都没配」时才要求总区域
+        if not areas.get("hand"):
+            return state.fail("配置缺少区域: ['hand']")
+        has_any_river = any(areas.get(f"river_{who}") for who in ("self", "right", "top", "left"))
+        if not has_any_river and not areas.get("river"):
+            return state.fail("配置缺少区域: ['river']（或分别配 river_self/right/top/left）")
 
         # ---- 手牌
         hand_box = region_px(areas["hand"], w, h)
@@ -185,9 +234,9 @@ class MahjongSoulAdapter(GameAdapter):
         for who in ("self", "right", "top", "left"):
             area = areas.get(f"river_{who}")
             if area:
-                rivers[who] = self._read_river(frame, area)
+                rivers[who] = self._read_river(frame, area, who)
         if not rivers and areas.get("river"):
-            rivers["self"] = self._read_river(frame, areas["river"])
+            rivers["self"] = self._read_river(frame, areas["river"], "self")
 
         # ---- 副露：用轮廓找牌，按 x 排序
         melds: list[str] = []
@@ -213,17 +262,25 @@ class MahjongSoulAdapter(GameAdapter):
         dora: list[str] = []
         dora_box = region_px(areas.get("dora"), w, h)
         if dora_box:
-            patch = vision.crop(frame, dora_box)
-            label, score = self._identify(patch)
-            dora.append(label)
-            state.add(
-                Detection(
-                    label=label,
-                    confidence=score,
-                    box=dora_box,
-                    meta={"area": "dora"},
+            # 宝牌指示区一般有 1~5 张牌，以前把整块当一张牌去匹配，几乎必错。
+            # 用一张牌的宽高比估出张数，再等分逐张识别。
+            count = self._tile_count(dora_box[2], dora_box[3])
+            dora_region = vision.crop(frame, dora_box)
+            for i, (patch, box) in enumerate(
+                self._split_strip(dora_region, dora_box, count)
+            ):
+                label, score = self._identify(patch)
+                if label == "?" or score <= 0:
+                    continue
+                dora.append(label)
+                state.add(
+                    Detection(
+                        label=label,
+                        confidence=score,
+                        box=box,
+                        meta={"area": "dora", "slot": i},
+                    )
                 )
-            )
 
         state.extra.update(
             {

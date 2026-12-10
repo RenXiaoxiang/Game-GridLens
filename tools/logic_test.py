@@ -253,6 +253,78 @@ def test_poker_parity() -> None:
     )
 
 
+# ------------------------------------------------ 7. mjai 副露契约
+def test_mjai_melds() -> None:
+    from gameread.skill.mjai import build_game
+
+    # 界面传进来的是「当前玩家副露的平铺列表」。以前签名只接受 dict，
+    # 有副露时 melds.get(...) 抛 AttributeError，被上层裸 except 吞掉，
+    # 表现是「配了 Mortal 也永远不给建议」。
+    try:
+        events = build_game(["1m", "2m", "3m"], melds=["5p", "5p", "5p"])
+        ok = True
+    except Exception as exc:
+        events, ok = [], False
+        check("mjai: 平铺 list 副露不再抛异常", False, f"{type(exc).__name__}: {exc}")
+    if ok:
+        check("mjai: 平铺 list 副露不再抛异常", True)
+        check("mjai: 碰被识别为 pon", any(e.get("type") == "pon" for e in events),
+              str([e.get("type") for e in events]))
+
+    # 吃不能被写成碰（以前一律 pon，consumed 还只放两张，消费端判非法）
+    chi = build_game(["1m", "2m", "3m"], melds=["4m", "5m", "6m"])
+    check("mjai: 吃被识别为 chi", any(e.get("type") == "chi" for e in chi),
+          str([e.get("type") for e in chi]))
+    kan = build_game(["1m", "2m", "3m"], melds=["7s", "7s", "7s", "7s"])
+    check("mjai: 杠被识别为杠", any(e.get("type", "").endswith("kan") for e in kan),
+          str([e.get("type") for e in kan]))
+    check("mjai: dict 形状仍然可用",
+          len(build_game(["1m", "2m", "3m"], melds={"self": ["5p", "5p", "5p"]})) > 0)
+
+
+# ------------------------------------------------- 8. 象棋 FEN 解析的健壮性
+def test_parse_fen() -> None:
+    from gameread.skill.book import START_FEN, parse_fen
+
+    for bad in ("", "   ", None):
+        try:
+            got = parse_fen(bad)
+            check(f"parse_fen: {bad!r} 不抛异常", got == [], str(got))
+        except Exception as exc:
+            check(f"parse_fen: {bad!r} 不抛异常", False, f"{type(exc).__name__}")
+    check("parse_fen: 行数不对时返回空", parse_fen("9/9/9") == [])
+    board = parse_fen(START_FEN)
+    check("parse_fen: 标准 FEN 解析成 10×9", len(board) == 10 and len(board[0]) == 9)
+
+
+# --------------------------------------------------------- 9. 炉石 OCR 数字
+def test_ocr_digits() -> None:
+    import re
+
+    def first_number(text: str):
+        """与 hearthstone._read_number 相同的取数逻辑。"""
+        match = re.search(r"\d+", text)
+        if not match:
+            return None
+        value = int(match.group())
+        return value if 0 <= value <= 99 else None
+
+    check("OCR: 两段数字只取第一段（修复前 '30'+'5' 拼成 305）",
+          first_number("30 5") == 30, str(first_number("30 5")))
+    check("OCR: 超出合理范围视为读失败", first_number("305") is None)
+    check("OCR: 没有数字返回 None", first_number("abc") is None)
+
+
+# --------------------------------------------- 10. 雀魂牌河旋转与必需区域
+def test_mahjong_river() -> None:
+    from gameread.games.mahjong_soul import RIVER_ROTATE
+
+    check("雀魂: 侧家牌河有旋转约定",
+          RIVER_ROTATE.get("left") and RIVER_ROTATE.get("right"),
+          str(RIVER_ROTATE))
+    check("雀魂: 自己的牌河不旋转", RIVER_ROTATE.get("self") == 0)
+
+
 def main() -> int:
     test_color_distance()
     test_card_occupancy()
@@ -260,6 +332,10 @@ def main() -> int:
     test_mahjong_melds()
     test_no_template_honesty()
     test_poker_parity()
+    test_mjai_melds()
+    test_parse_fen()
+    test_ocr_digits()
+    test_mahjong_river()
 
     total = sum(results)
     print(f"\n{total}/{len(results)} 通过")

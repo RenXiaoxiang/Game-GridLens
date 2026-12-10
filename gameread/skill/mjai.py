@@ -55,10 +55,67 @@ def _clean(cards: list[str]) -> list[str]:
     return out
 
 
+def _normalize_melds(melds) -> dict[str, list[str]]:
+    """把副露参数统一成「每家一份列表」的字典。
+
+    以前只接受 ``dict[席位, 牌列表]``，但界面传进来的是**当前玩家副露的平铺
+    列表**（``state.extra["melds"]``）。于是只要吃过/碰过，``melds.get(...)``
+    就抛 ``AttributeError: 'list' object has no attribute 'get'``，再被上层
+    的裸 ``except`` 吞掉 —— 表现是「配了 Mortal 也永远不给建议」，且毫无日志。
+    空列表会先被 ``or {}`` 变成字典，所以只有真有副露时才炸，更难查。
+
+    这里对两种形状都做归一化：平铺 list 当作「自己」的副露。
+    """
+    if not melds:
+        return {}
+    if isinstance(melds, dict):
+        return {str(k): list(v) for k, v in melds.items()}
+    # 平铺列表：整个当作自己的副露
+    return {"self": list(melds)}
+
+
+def _meld_events(seat: int, cards: list[str]) -> list[dict]:
+    """把一组副露牌翻译成 mjai 事件。
+
+    以前不分类型，一律写成 ``pon``：吃 ``4m5m6m`` 会被写成「碰」且
+    ``consumed`` 只放两张，mjai 消费端会判非法；杠的第 4 张则被直接丢掉。
+    这里按「4 张相同 = 杠 / 3 张相同 = 碰 / 3 张连续 = 吃」来区分。
+    """
+    target = (seat + 3) % 4  # 假设牌来自上家，这是画面能看到的最常见情形
+
+    # 杠：4 张相同
+    if len(cards) >= 4 and len(set(cards[:4])) == 1:
+        return [
+            {
+                "type": "ankan" if seat == SEAT_INDEX.get("self", 0) else "daiminkan",
+                "actor": seat,
+                "target": target,
+                "pai": cards[0],
+                "consumed": cards[1:4],
+            }
+        ]
+
+    first, second, third = cards[0], cards[1], cards[2]
+    if first == second == third:
+        kind = "pon"
+    else:
+        kind = "chi"
+
+    return [
+        {
+            "type": kind,
+            "actor": seat,
+            "target": target,
+            "pai": first if kind == "chi" else cards[0],
+            "consumed": cards[1:3] if kind != "chi" else cards[0:2],
+        }
+    ]
+
+
 def build_game(
     hand: list[str],
     rivers: dict[str, list[str]] | None = None,
-    melds: dict[str, list[str]] | None = None,
+    melds: "dict[str, list[str]] | list[str] | None" = None,
     *,
     dora: list[str] | None = None,
     bakaze: str = "E",
@@ -73,7 +130,7 @@ def build_game(
     Mortal 这类工具主要看「当前手牌 + 牌河 + 副露」来评分。
     """
     rivers = rivers or {}
-    melds = melds or {}
+    melds = _normalize_melds(melds)
 
     events: list[dict] = [{"type": "start_game", "names": ["self", "right", "top", "left"]}]
 
@@ -120,18 +177,9 @@ def build_game(
     # 副露
     for who, seat in SEAT_INDEX.items():
         cards = _clean(melds.get(who) or [])
-        if not cards:
+        if len(cards) < 3:
             continue
-        if len(cards) >= 3:
-            events.append(
-                {
-                    "type": "pon",
-                    "actor": seat,
-                    "target": (seat + 3) % 4,
-                    "pai": cards[0],
-                    "consumed": cards[1:3],
-                }
-            )
+        events.extend(_meld_events(seat, sorted(cards)))
 
     events.append({"type": "end_kyoku"})
     return events

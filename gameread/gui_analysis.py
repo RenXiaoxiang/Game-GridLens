@@ -301,7 +301,9 @@ def _mortal_advice(hand, rivers, melds, dora) -> str | None:
         if isinstance(prob, (int, float)):
             return f"Mortal 建议打 {pai}（置信 {prob:.0%}）"
         return f"Mortal 建议打 {pai}"
-    except Exception:
+    except Exception as exc:
+        # 以前是裸 except，配了 Mortal 却没建议时完全查不到原因
+        logger.warning("Mortal 调用失败，改用本地估算: %s", exc)
         return None
 
 

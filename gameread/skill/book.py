@@ -18,6 +18,15 @@ START_FEN = "rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR w - - 0
 
 
 def parse_fen(fen: str) -> list[list[str]]:
+    """把象棋 FEN 的盘面段解析成 10×9 的二维列表（空位为 ``"."``）。
+
+    非法输入（空串、只有空白、行数/列数不对）返回空列表——以前空串会让
+    ``fen.split()[0]`` 抛 ``IndexError``，而这个函数是从画面识别结果里被调用的，
+    一个识别失败就能把整条分析链路炸掉。
+    """
+    if not fen or not fen.strip():
+        return []
+
     board: list[list[str]] = []
     for row in fen.split()[0].split("/"):
         line: list[str] = []
@@ -27,6 +36,11 @@ def parse_fen(fen: str) -> list[list[str]]:
             else:
                 line.append(ch)
         board.append(line)
+
+    # 只接受标准象棋盘面：10 行、每行 9 列。其它形状说明上游数据有问题，
+    # 与其返回一个永远匹配不上的键，不如明确返回空。
+    if len(board) != 10 or any(len(line) != 9 for line in board):
+        return []
     return board
 
 

@@ -51,7 +51,8 @@ python run.py --gui
 python tools/selftest.py          # 合成图逐格比对，28/28
 python tools/config_test.py       # 配置校验 / 采样一致性，41/41
 python tools/safety_test.py       # 安全与数据安全，21/21
-python tools/logic_test.py        # 识别正确性，37/37
+python tools/logic_test.py        # 识别正确性，52/52
+python tools/riichi_test.py       # 立直役种与点数，30/30
 python tools/gui_test.py          # 界面线程安全 / 退出清理，12/12
 python tools/make_samples.py      # 生成离线样例
 ```
@@ -249,7 +250,8 @@ python tools/selftest.py
 ```bash
 python tools/config_test.py        # 41/41
 python tools/safety_test.py        # 21/21  安全与数据安全
-python tools/logic_test.py         # 37/37  识别正确性
+python tools/logic_test.py         # 52/52  识别正确性
+python tools/riichi_test.py        # 30/30  立直役种与点数
 python tools/gui_test.py           # 12/12  界面线程安全（无头跑，不弹窗）
 ```
 
@@ -735,7 +737,7 @@ Balatro 一局会从「攒钱建流派」走到「堆倍率冲分」，同一套
 
 ### 识别正确性回归
 
-`python tools/logic_test.py`（37 项）专门盯着「算错但不报错」这类问题，每一条
+`python tools/logic_test.py`（52 项）专门盯着「算错但不报错」这类问题，每一条
 都写着修复前会得到什么错误结论：
 
 | 曾经的问题 | 修复前的错误表现 |
@@ -746,6 +748,27 @@ Balatro 一局会从「攒钱建流派」走到「堆倍率冲分」，同一套
 | 麻将向听忽略副露 | 碰过之后向听永远偏大，和牌也判不出来 |
 | 象棋无模板时兜底成「车」 | 整盘 32 个棋子全变成车，子力 9 分/个 |
 | 偶数/奇数牌用 `isdigit` 判断 | Even Steven 漏算 10、Odd Todd 漏算 A |
+| 立直役种只判了 13 种 | 平和手直接 0 番 0 点，一杯口/三色/一气/对对和全漏 |
+| 小四喜只数三个风刻 | 三风刻 + 普通雀头被错判成役满 13 番 |
+| 点数闲家自摸只加一半 | 30 符 1 番自摸报 480（应为 1100） |
+| `mjai` 只接受 dict 副露 | 界面传平铺 list，一吃碰就抛异常被吞，Mortal 永远不给建议 |
+
+---
+
+### 立直麻将
+
+`python tools/riichi_test.py`（30 项）。判断役种需要先把牌拆成「面子 + 雀头」，
+因为光看每张牌出现几次区分不出顺子和刻子。现在的做法是枚举所有拆法、每种算一遍
+役、取番数最高的那种（日麻的标准记分原则）。
+
+已支持：立直 / 一发 / 门前清自摸 / 平和 / 断幺九 / 一杯口 / 二杯口 / 三色同顺 /
+三色同刻 / 一气通贯 / 混全带幺九 / 纯全带幺九 / 七对子 / 对对和 / 三暗刻 /
+四暗刻 / 小三元 / 混一色 / 清一色 / 混老头 / 清老头 / 字一色 / 绿一色 /
+国士无双 / 九莲宝灯 / 小四喜 / 大四喜 / 大三元 / 役牌（白/发/中/场风/自风）。
+
+简化（都在模块文档里写明）：听牌形状看不到，平和按「四组顺子 + 非役牌雀头」
+近似且场风未知时对风牌雀头取保守判定；杠按刻子算符；不算宝牌/本场/立直棒；
+多个役满同时成立时点数按单次役满封顶。
 
 ---
 
