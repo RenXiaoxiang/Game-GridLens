@@ -4,12 +4,13 @@
 用法::
 
     # 棋盘类：点四个角（左上、右上、右下、左下）
+    # board games: click the four corners (top-left, top-right, bottom-right, bottom-left)
     python tools/calibrate.py --game xiangqi --window 中国象棋
 
-    # 麻将 / 炉石：逐个框选区域
+    # 麻将 / 炉石：逐个框选区域 / mahjong / hearthstone: box each area
     python tools/calibrate.py --game mahjong_soul --window 雀魂
 
-    # 也可以对一张离线截图标定
+    # 也可以对一张离线截图标定 / an offline screenshot can be calibrated too
     python tools/calibrate.py --game chess --image tests/chess.png
 
 操作：鼠标点击/框选，Enter 确认，r 重来，Esc 取消。

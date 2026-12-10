@@ -33,7 +33,10 @@ def check(name: str, ok: bool, detail: str = "") -> None:
 
 
 def _pump(root, seconds: float = 2.0) -> None:
-    """跑 Tk 事件循环若干秒，让 after 回调有机会执行。"""
+    """跑 Tk 事件循环若干秒，让 after 回调有机会执行。
+
+    Pump the Tk event loop for a few seconds so scheduled callbacks can run.
+    """
     deadline = time.time() + seconds
     while time.time() < deadline:
         root.update()
@@ -57,7 +60,7 @@ def main() -> int:
     try:
         app = GameReaderApp(root)
 
-        # ---- 1. _post 能跨线程把回调排到主线程
+        # ---- 1. _post 能跨线程把回调排到主线程 / _post can queue a callback onto the main thread from another thread
         marker: list[str] = []
         import threading
 
@@ -67,7 +70,7 @@ def main() -> int:
         _pump(root, 1.0)
         check("_post: 后台线程排的回调被执行", marker == ["ran"], str(marker))
 
-        # ---- 2. busy 状态的置位/解除
+        # ---- 2. busy 状态的置位/解除 / setting and clearing the busy flag
         app._busy = True
         app.btn_recognize.configure(state="disabled")
         app._finish_busy()
@@ -77,7 +80,7 @@ def main() -> int:
             f"busy={app._busy} state={app.btn_recognize['state']}",
         )
 
-        # ---- 3/4. 异步分析链路
+        # ---- 3/4. 异步分析链路 / the async analysis pipeline
         state = GameState(game="gomoku", board=[["B", ".", "."], [".", "W", "."]])
         state.extra["black_stones"] = 1
         state.extra["white_stones"] = 1
@@ -100,13 +103,14 @@ def main() -> int:
         check("异步分析: 结果写进了分析面板", bool(boxed), boxed[:30].replace("\n", " "))
 
         # 分析抛异常也不能卡在 busy（用非法的 game 触发内部报错路径）
+        # an exception during analysis must not leave busy stuck (an invalid game triggers the error path)
         app._busy = True
         app.btn_recognize.configure(state="disabled")
         app._start_analysis("__no_such_game__", state, frame, None, "识别完成")
         _pump(root, 2.0)
         check("异步分析: 出错也会解除 busy", app._busy is False, str(app._busy))
 
-        # ---- 5. 标定分流
+        # ---- 5. 标定分流 / calibration routing
         check(
             "标定: 区域类游戏有自己的区域清单",
             set(AREA_KEYS) == {"mahjong_soul", "hearthstone", "balatro"},
@@ -117,7 +121,7 @@ def main() -> int:
         check("标定: 区域类走 pick_area", "pick_area(" in src)
         check("标定: 有「配置不可信拒绝写回」保护", "_config_trusted" in src)
 
-        # ---- 6. 退出时关闭缓存的引擎
+        # ---- 6. 退出时关闭缓存的引擎 / cached engine is closed on exit
         class FakeEngine:
             closed = False
 

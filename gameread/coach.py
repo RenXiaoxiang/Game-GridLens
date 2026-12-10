@@ -7,6 +7,12 @@
 3. **LLM 层**（可选）：把上面两层的结果压成 2~3 句自然语言解说。
 
 设计原则：解说只描述**已识别到的信息**，不允许 LLM 编造局面。
+
+Commentary layer: turn a position plus its events into Chinese commentary and advice.
+Three tiers degrade gracefully: rules (always available: material, hands, discards, plus
+the event text), engine (optional Pikafish / Stockfish best move and score), and LLM
+(optional 2-3 natural sentences). By design commentary only describes what was
+recognized -- the LLM must never invent a position.
 """
 
 from __future__ import annotations
@@ -21,7 +27,7 @@ from typing import Any
 from .engines import UciEngine, format_score
 from .timeline import Event
 
-# 子力价值（象棋子 / 国际象棋兵）
+# 子力价值（象棋子 / 国际象棋兵） / Piece values (xiangqi pieces / chess pieces)
 _PIECE_VALUE = {
     "xiangqi": {"K": 0, "A": 2, "B": 2, "N": 4, "R": 9, "C": 4.5, "P": 1},
     "chess": {"K": 0, "Q": 9, "R": 5, "B": 3, "N": 3, "P": 1},
@@ -40,7 +46,10 @@ _CN_PIECE = {
 
 @dataclass
 class Commentary:
-    """一次解说的结果：正文 + 分条要点 + 引擎数据。"""
+    """一次解说的结果：正文 + 分条要点 + 引擎数据。
+
+    The result of one commentary pass: body text, bullet points and engine data.
+    """
 
     text: str
     bullets: list[str] = field(default_factory=list)
@@ -48,7 +57,10 @@ class Commentary:
     source: str = "rule"  # rule / engine / llm
 
     def to_dict(self) -> dict[str, Any]:
-        """转成可 JSON 序列化的字典。"""
+        """转成可 JSON 序列化的字典。
+
+        Convert to a JSON-serializable dict.
+        """
         return {
             "text": self.text,
             "bullets": self.bullets,
@@ -59,7 +71,10 @@ class Commentary:
 
 # --------------------------------------------------------------------- LLM
 class LLMClient:
-    """OpenAI 兼容的 /v1/chat/completions，本地 Ollama 也能直接用。"""
+    """OpenAI 兼容的 /v1/chat/completions，本地 Ollama 也能直接用。
+
+    OpenAI-compatible /v1/chat/completions; a local Ollama works as-is.
+    """
 
     def __init__(
         self,
@@ -68,14 +83,21 @@ class LLMClient:
         api_key: str = "ollama",
         timeout: float = 60.0,
     ):
-        """默认指向本地 Ollama，任何 OpenAI 兼容接口都能用。"""
+        """默认指向本地 Ollama，任何 OpenAI 兼容接口都能用。
+
+        Defaults to local Ollama; any OpenAI-compatible endpoint will do.
+        """
         self.base_url = base_url.rstrip("/")
         self.model = model
         self.api_key = api_key
         self.timeout = timeout
 
     def chat(self, system: str, user: str) -> str | None:
-        """发一次对话请求，返回回复正文；连不上或解析失败返回 None。"""
+        """发一次对话请求，返回回复正文；连不上或解析失败返回 None。
+
+        Send one chat request and return the reply text; None if unreachable or
+        unparsable.
+        """
         payload = {
             "model": self.model,
             "messages": [
@@ -101,11 +123,15 @@ class LLMClient:
             return None
 
 
-# ------------------------------------------------------------------- 解说器
+# ------------------------------------------------------------------- 解说器 / Coach
 class Coach:
     """解说器：规则 → 引擎 → LLM，三级逐级增强，任何一级不可用都能出话。
 
     设计上只描述「已识别到的信息」，不允许 LLM 编造未提供的牌面或走法。
+
+    Coach: rules, then engine, then LLM -- each tier adds detail and any tier can be
+    missing. By design it only describes recognized facts; the LLM may not invent cards
+    or moves that were not provided.
     """
     def __init__(
         self,
@@ -115,7 +141,11 @@ class Coach:
         depth: int = 12,
         llm: LLMClient | None = None,
     ):
-        """``engine_path`` 给了才启动引擎；引擎起不来只记错误、不影响规则解说。"""
+        """``engine_path`` 给了才启动引擎；引擎起不来只记错误、不影响规则解说。
+
+        The engine starts only when ``engine_path`` is given; a failure is recorded but
+        never blocks rule commentary.
+        """
         self.game = game
         self._llm_unavailable = False
         self.depth = int(depth)
@@ -125,16 +155,21 @@ class Coach:
         if engine_path:
             try:
                 self.engine = UciEngine(engine_path, options=engine_options)
-            except Exception as exc:  # 引擎起不来不该拖垮解说
+            except Exception as exc:  # 引擎起不来不该拖垮解说 / keep commentary alive
                 self.engine_error = str(exc)
 
-    # ------------------------------------------------------------------ 对外
+    # ------------------------------------------------------------------ 对外 / Public API
     def analyze(self, state, event: Event | None = None) -> Commentary:
-        """给一个局面出解说：先跑规则和引擎拿硬数据，再让 LLM 组织语言。"""
+        """给一个局面出解说：先跑规则和引擎拿硬数据，再让 LLM 组织语言。
+
+        Comment on one position: run rules and engine for hard facts, then let the LLM
+        shape the wording.
+        """
         bullets: list[str] = []
         engine_result: dict | None = None
 
         # 轮次：配置里的 turn 是静态的，用「上一手是谁走的棋子」推出来更准
+        # Turn: config's turn is static, so infer it from the last piece moved
         turn = state.turn
         piece = (event.payload.get("piece") if event else None) or ""
         if isinstance(piece, str) and len(piece) == 1 and piece.isalpha():
@@ -153,6 +188,7 @@ class Coach:
         text = "".join(f"· {line}\n" for line in bullets).strip()
         if not text:
             # 空盘、未开局、或识别不到有效内容时，至少给一句，别输出空字符串
+            # Empty board, game not started, or nothing recognized: say one line rather than output an empty string
             text = "· 当前画面没有可解读的局势（可能是空盘或对局还没开始）。"
         result = Commentary(text=text, bullets=bullets, engine=engine_result, source="rule")
 
@@ -164,6 +200,7 @@ class Coach:
         return result
 
     # ------------------------------------------------------------- 规则描述
+    # Rule-based description
     def _overview(self, state) -> str:
         if self.game == "mahjong_soul":
             hand = state.extra.get("hand") or []
@@ -285,6 +322,7 @@ class Coach:
         text = self.llm.chat(system, user)
         if text is None and not self._llm_unavailable:
             # 只提示一次，之后静默回退，避免每帧刷屏
+            # Warn once, then fall back silently so it does not spam every frame
             self._llm_unavailable = True
             print(
                 "提示：LLM 服务连不上，已改用规则解说（不影响任何分析结果）。\n"
@@ -296,7 +334,10 @@ class Coach:
         return text
 
     def close(self) -> None:
-        """关掉引擎子进程。可重复调用。"""
+        """关掉引擎子进程。可重复调用。
+
+        Stop the engine subprocess. Safe to call more than once.
+        """
         if self.engine is not None:
             self.engine.close()
             self.engine = None

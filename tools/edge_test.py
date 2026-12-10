@@ -1,4 +1,7 @@
-"""边界测试：找崩溃点和误判点。"""
+"""边界测试：找崩溃点和误判点。
+
+Boundary tests: find crash points and misdetections.
+"""
 
 from __future__ import annotations
 
@@ -44,7 +47,7 @@ def main() -> int:
     check("1x1 图 定位", lambda: detect_board_quad(np.zeros((1, 1, 3), np.uint8), 15, 15))
     check("灰度转三通道 定位", lambda: detect_board_quad(cv2.cvtColor(np.full((400, 400), 128, np.uint8), cv2.COLOR_GRAY2BGR), 15, 15))
 
-    # 空盘
+    # 空盘 / empty board
     def empty_board():
         img = np.full((700, 700, 3), (120, 175, 205), np.uint8)
         for i in range(15):
@@ -58,7 +61,7 @@ def main() -> int:
 
     check("五子棋 空盘", empty_board)
 
-    # 满盘
+    # 满盘 / full board
     def full_board():
         img = np.full((700, 700, 3), (120, 175, 205), np.uint8)
         xs = [int(40 + i * (700 - 80) / 14) for i in range(15)]
@@ -73,7 +76,7 @@ def main() -> int:
 
     check("五子棋 满盘", full_board)
 
-    # 极小的棋盘
+    # 极小的棋盘 / tiny board
     def tiny_board():
         img, quad, _b, _w = selftest.scene_gomoku()
         tiny = cv2.resize(img, (120, 120))
@@ -81,7 +84,7 @@ def main() -> int:
 
     check("五子棋 120px 图", tiny_board)
 
-    # 缺 quad
+    # 缺 quad / missing quad
     def no_quad():
         adapter = GomokuAdapter({})
         s = adapter.read(np.zeros((100, 100, 3), np.uint8))

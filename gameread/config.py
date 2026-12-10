@@ -2,6 +2,12 @@
 
 配置就是一个 JSON 文件，结构完全自由，由各游戏适配器自己解释。
 这里只负责：查找文件、深合并默认值、解析相对路径。
+
+Config loading.
+
+A config is just a JSON file whose structure is free-form and interpreted by
+each game adapter. This module only locates the file, deep-merges the defaults
+and resolves relative paths.
 """
 
 from __future__ import annotations
@@ -24,6 +30,12 @@ def load_config(path: str | Path | None, defaults: dict | None = None) -> dict:
 
     ``path`` 可以是绝对路径、相对当前目录的路径，或者 configs/ 下的文件名
     （可省略 .json 后缀）。传 None 则只返回 defaults 的深拷贝。
+
+    Load a config.
+
+    ``path`` may be absolute, relative to the current directory, or a file name
+    under configs/ (the .json suffix is optional). Passing None returns a deep
+    copy of ``defaults`` only.
     """
     cfg: dict[str, Any] = copy.deepcopy(defaults or {}) if defaults else {}
     if path is None:
@@ -56,6 +68,16 @@ def load_config_with_validation(
 
     Returns:
         (配置字典, 错误信息列表)
+
+    Load a config and validate its format.
+
+    Args:
+        path: config file path
+        game: game name
+        defaults: default config
+
+    Returns:
+        (config dict, error list)
     """
     from .config_schema import validate_config
 
@@ -65,7 +87,11 @@ def load_config_with_validation(
 
 
 def resolve_path(path: str | Path, base: Path = PROJECT_ROOT) -> Path:
-    """相对路径按项目根目录展开，绝对路径原样返回。"""
+    """相对路径按项目根目录展开，绝对路径原样返回。
+
+    Resolve a relative path against the project root; absolute paths are
+    returned unchanged.
+    """
     p = Path(path)
     return p if p.is_absolute() else (base / p)
 
@@ -76,6 +102,15 @@ def save_config(path: str | Path, cfg: dict) -> Path:
     **原子写入**：先写同目录下的 ``*.tmp``，落盘并 fsync 之后再 ``os.replace``
     换过去。以前的写法是直接 ``open(p, "w")`` 截断原文件再 dump——写到一半崩溃、
     断电、或磁盘满，就地留下半截 JSON，下次启动读不出来，用户配置全丢。
+
+    Write a config (usually a calibration result) as JSON, creating parent
+    directories.
+
+    **Atomic write**: write ``*.tmp`` next to the target, fsync it, then
+    ``os.replace`` it into place. The old code truncated the file with
+    ``open(p, "w")`` and dumped into it, so a crash, power loss or full disk
+    mid-write left half a JSON file behind, unreadable on the next start and the
+    user's config lost for good.
     """
     p = Path(path)
     if not p.is_absolute():
@@ -91,9 +126,10 @@ def save_config(path: str | Path, cfg: dict) -> Path:
             fh.write("\n")
             fh.flush()
             os.fsync(fh.fileno())
-        os.replace(tmp, p)  # 同分区上的原子替换
+        os.replace(tmp, p)  # 同分区上的原子替换 / atomic on the same filesystem
     except BaseException:
         # 失败时不要留下半截临时文件
+        # never leave a half-written temp file behind on failure
         try:
             tmp.unlink(missing_ok=True)
         except OSError:

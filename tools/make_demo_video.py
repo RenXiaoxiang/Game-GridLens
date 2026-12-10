@@ -52,7 +52,7 @@ def main() -> int:
     video_path = ROOT / "tests" / "demo_xiangqi.mp4"
 
     layout = selftest.XIANGQI_OPENING
-    # 先写模板（识别要用）
+    # 先写模板（识别要用） / write the templates first (recognition needs them)
     selftest.render_xiangqi(layout, out_dir)
 
     layouts = [layout]

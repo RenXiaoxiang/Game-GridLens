@@ -3,6 +3,14 @@
 牌面写法：点数 + 花色，例如 ``AS``（黑桃 A）、``KH``（红心 K）、``TD``（方块 10）。
 
 点数顺序 2-3-4-5-6-7-8-9-T-J-Q-K-A，花色 C 梅花 / D 方块 / H 红心 / S 黑桃。
+
+Poker hand evaluation, used by Balatro.
+
+Cards are written as rank plus suit, e.g. ``AS`` (ace of spades), ``KH`` (king of
+hearts), ``TD`` (ten of diamonds).
+
+Rank order is 2-3-4-5-6-7-8-9-T-J-Q-K-A; suits are C clubs, D diamonds,
+H hearts, S spades.
 """
 
 from __future__ import annotations
@@ -20,7 +28,10 @@ SUIT_NAME = {"C": "梅花", "D": "方块", "H": "红心", "S": "黑桃"}
 
 
 def parse(card: str) -> tuple[int, int] | None:
-    """把 ``AS`` 解析成 (点数序号, 花色序号)；非法返回 None。"""
+    """把 ``AS`` 解析成 (点数序号, 花色序号)；非法返回 None。
+
+    Parse ``AS`` into (rank index, suit index), or None when the card is invalid.
+    """
     if not isinstance(card, str) or len(card) != 2:
         return None
     rank, suit = card[0].upper(), card[1].upper()
@@ -35,12 +46,15 @@ def _is_straight(ranks: list[int]) -> bool:
     ordered = sorted(ranks)
     if ordered[-1] - ordered[0] == len(ordered) - 1:
         return True
-    # A 可以当 1 用：A-2-3-4-5
+    # A 可以当 1 用：A-2-3-4-5 / the ace can also play low: A-2-3-4-5
     return ordered == list(range(0, len(ordered) - 1)) + [12]
 
 
 def evaluate(cards: list[str]) -> dict:
-    """评估 1~5 张牌的牌型。"""
+    """评估 1~5 张牌的牌型。
+
+    Evaluate the poker hand made by 1 to 5 cards.
+    """
     parsed = [p for p in (parse(c) for c in cards) if p is not None]
     if not parsed:
         return {"name": "无牌", "cards": [], "flush": False, "straight": False}
@@ -85,7 +99,10 @@ def evaluate(cards: list[str]) -> dict:
 
 
 def describe(card: str) -> str:
-    """把牌面翻译成中文。"""
+    """把牌面翻译成中文。
+
+    Render a card as its Chinese name.
+    """
     parsed = parse(card)
     if parsed is None:
         return card
@@ -93,7 +110,7 @@ def describe(card: str) -> str:
     return f"{SUIT_NAME[SUITS[suit]]}{RANK_NAME[RANKS[rank]]}"
 
 
-# Balatro 的基础筹码分（只用来排序，不含小丑牌加成）
+# Balatro 的基础筹码分（只用来排序，不含小丑牌加成） / Balatro base chips, used only for sorting; no joker bonuses
 HAND_BASE = {
     "高牌": 5,
     "对子": 10,
@@ -113,6 +130,12 @@ def best_plays(hand: list[str], n: int = 5, max_cards: int = 5) -> list[dict]:
 
     手牌最多 8 张，选 1~5 张的组合总量不到 220 种，直接穷举。
     同一种牌型只保留最强的一手，让建议看起来多样而不是一堆重复。
+
+    Enumerate the combinations worth playing, strongest hand type first.
+
+    A hand holds at most 8 cards, so there are fewer than 220 combinations of 1-5
+    cards; brute force is fine. Only the best play per hand type is kept, so the
+    advice looks varied instead of repeating itself.
     """
     from itertools import combinations
 
@@ -135,7 +158,7 @@ def best_plays(hand: list[str], n: int = 5, max_cards: int = 5) -> list[dict]:
                 }
             )
 
-    # 牌型强 > 张数多 > 组合顺序靠前
+    # 牌型强 > 张数多 > 组合顺序靠前 / stronger hand > more cards > earlier combination
     scored.sort(key=lambda x: (-x["base"], -x["count"]))
 
     out: list[dict] = []
@@ -171,7 +194,7 @@ def _play_note(item: dict) -> str:
     return "散牌，等更好的牌"
 
 
-# Balatro 基础分：牌型 → (筹码, 倍率)
+# Balatro 基础分：牌型 → (筹码, 倍率) / Balatro base score: hand -> (chips, mult)
 BASE_SCORE = {
     "高牌": (5, 1),
     "对子": (10, 2),
@@ -187,7 +210,10 @@ BASE_SCORE = {
 
 
 def card_chips(card: str) -> int:
-    """单张牌贡献的筹码。"""
+    """单张牌贡献的筹码。
+
+    Chips contributed by a single card.
+    """
     parsed = parse(card)
     if parsed is None:
         return 0
@@ -200,7 +226,10 @@ def card_chips(card: str) -> int:
 
 
 def estimate_score(cards: list[str]) -> dict:
-    """估算这一手的基础得分（不含小丑牌加成）。"""
+    """估算这一手的基础得分（不含小丑牌加成）。
+
+    Estimate the base score of this play, without joker bonuses.
+    """
     result = evaluate(cards)
     chips, mult = BASE_SCORE.get(result["name"], (0, 1))
     chips += sum(card_chips(c) for c in cards if parse(c))
@@ -214,7 +243,10 @@ def estimate_score(cards: list[str]) -> dict:
 
 
 def remaining_pool(seen: list[str]) -> list[str]:
-    """从 52 张标准牌里扣掉已经看到的，剩下就是牌堆里可能还有的。"""
+    """从 52 张标准牌里扣掉已经看到的，剩下就是牌堆里可能还有的。
+
+    Remove the cards already seen from a 52-card deck; the rest may still be in it.
+    """
     deck = [r + s for r in RANKS for s in SUITS]
     counter = Counter(c for c in seen if parse(c))
     return [card for card in deck if counter[card] < 1]
@@ -225,6 +257,12 @@ def next_hand_odds(seen: list[str], hand_size: int = 8, trials: int = 300) -> di
 
     小丑牌看不到弃牌堆，所以只能按「52 - 手牌 - 出牌区」估牌堆，再模拟抽牌。
     这不是精确值，是概率参考。
+
+    Guess what hand type the next draw is likely to make.
+
+    Balatro does not show the discard pile, so the deck is estimated as "52 minus
+    hand minus played cards" and draws are simulated. This is a rough probability,
+    not an exact value.
     """
     import random
     from itertools import combinations
@@ -257,7 +295,10 @@ def next_hand_odds(seen: list[str], hand_size: int = 8, trials: int = 300) -> di
 
 
 def _card_matches(card: str, calc: dict) -> bool:
-    """按 calc 里的 suit / rank 条件判断这张牌算不算数。"""
+    """按 calc 里的 suit / rank 条件判断这张牌算不算数。
+
+    Check whether this card meets the suit/rank conditions in ``calc``.
+    """
     parsed = parse(card)
     if parsed is None:
         return False
@@ -276,7 +317,8 @@ def _card_matches(card: str, calc: dict) -> bool:
         return rank in "JQK"
     if want_rank == "even":
         # 用显式集合而不是 isdigit()：RANKS 是 "23456789TJQKA"，10 和 A 都不是
-        # 数字字符，旧写法让 Even Steven 漏算 10、Odd Todd 漏算 A。
+        # explicit sets, not isdigit(): RANKS has no digit characters for 10 or A
+        # 数字字符，旧写法让 Even Steven 漏算 10、Odd Todd 漏算 A。 / the old code made Even Steven skip 10 and Odd Todd skip A
         return rank in "2468T"
     if want_rank == "odd":
         return rank in "A3579"
@@ -294,6 +336,10 @@ def estimate_full(
     """把小丑牌和增强牌都算进去的得分估算。
 
     公式：``(基础筹码 + 牌面 + 增强 + 小丑加算) × (基础倍率 + 加算倍率) × 乘算倍率``
+
+    Score estimate that includes jokers and enhanced cards.
+
+    Formula: ``(base chips + card chips + enhancement + joker chips) * (base mult + added mult) * x mult``
     """
     result = evaluate(cards)
     base_chips, base_mult = BASE_SCORE.get(result["name"], (0, 1))
@@ -303,7 +349,7 @@ def estimate_full(
     x_mult = 1.0
     notes: list[str] = []
 
-    # ---- 增强牌
+    # ---- 增强牌 / enhanced cards
     if enhancements:
         from .enhancement import augment_scores
 
@@ -313,7 +359,7 @@ def estimate_full(
         x_mult *= aug["x_mult"]
         notes.extend(aug["notes"])
 
-    # ---- 小丑牌
+    # ---- 小丑牌 / jokers
     from .balatro import joker_info
 
     jokers = jokers or []
@@ -369,6 +415,14 @@ def best_scores(
     先枚举所有 1~5 张组合、算**实际得分**，再按牌型去重。不能先去重再算分：
     同一种牌型里，换一张点数更高的牌可能多几十分（四条 AS AH AD AC KS 和
     AS AH AD AC KH 概率一样但分不同），先去重会丢掉更优解。
+
+    Pick the highest-scoring plays, jokers and enhancements included.
+
+    Enumerate every 1-5 card combination, compute the **actual score**, then dedupe
+    by hand type. Deduping first would be wrong: within one hand type, swapping in
+    a higher rank can be worth dozens of points (four of a kind AS AH AD AC KS and
+    AS AH AD AC KH are equally likely but score differently), so the better line
+    would be dropped.
     """
     from itertools import combinations
 
@@ -398,7 +452,11 @@ def best_scores(
 
 
 def keep_advice(hand: list[str]) -> dict:
-    """Balatro 不只是「这手打什么」，还要「哪些牌值得留着等成型」。"""
+    """Balatro 不只是「这手打什么」，还要「哪些牌值得留着等成型」。
+
+    In Balatro it is not only about what to play now, but also which cards are
+    worth keeping for a future hand.
+    """
     from collections import Counter
 
     cards = [c for c in hand if parse(c)]
@@ -431,7 +489,10 @@ def keep_advice(hand: list[str]) -> dict:
 
 
 def suggest(cards: list[str]) -> str:
-    """给一句简单的组牌建议（Balatro 里选哪几张打出去）。"""
+    """给一句简单的组牌建议（Balatro 里选哪几张打出去）。
+
+    Give one short line of advice on which cards to play in Balatro.
+    """
     result = evaluate(cards)
     name = result["name"]
     if name in ("皇家同花顺", "同花顺", "四条", "葫芦", "同花", "顺子"):

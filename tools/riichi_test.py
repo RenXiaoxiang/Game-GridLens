@@ -8,6 +8,8 @@
 2. **点数计算**：闲家自摸少算一半、不按 100 点取整。
 
 每条断言的期望值都按日麻标准记分表核对。
+
+Riichi mahjong yaku and scoring regression.
 """
 
 from __future__ import annotations
@@ -30,7 +32,10 @@ def check(name: str, ok: bool, detail: str = "") -> None:
 
 
 def tiles(*groups) -> list[str]:
-    """把若干组牌拼成一整手牌。"""
+    """把若干组牌拼成一整手牌。
+
+    Flatten several tile groups into a single hand.
+    """
     out: list[str] = []
     for group in groups:
         out.extend(group)
@@ -41,9 +46,9 @@ def ids(hand, melds=None, **kw) -> set[str]:
     return {y["id"] for y in detect_yaku(hand, melds, **kw)["yaku"]}
 
 
-# ------------------------------------------------------------------ 役种
+# ------------------------------------------------------------------ 役种 / yaku
 def test_yaku() -> None:
-    # ---- 平和：四组顺子 + 非役牌雀头
+    # ---- 平和：四组顺子 + 非役牌雀头 / pinfu: four runs + non-yakuhai pair
     pinfu = tiles(
         ["1m", "2m", "3m"], ["4p", "5p", "6p"], ["7s", "8s", "9s"],
         ["2s", "3s", "4s"], ["5m", "5m"],
@@ -53,21 +58,21 @@ def test_yaku() -> None:
     check("平和: 1 番 30 符 1000 点", (r["han"], r["fu"], r["points"]) == (1, 30, 1000),
           f"{r['han']}番{r['fu']}符{r['points']}点")
 
-    # 平和 + 断幺九
+    # 平和 + 断幺九 / pinfu + tanyao
     tanyao_pinfu = tiles(
         ["2m", "3m", "4m"], ["4p", "5p", "6p"], ["3s", "4s", "5s"],
         ["6s", "7s", "8s"], ["5m", "5m"],
     )
     check("平和+断幺九: 2 番", analyze_hand(tanyao_pinfu)["han"] == 2)
 
-    # 雀头是役牌 -> 不是平和
+    # 雀头是役牌 -> 不是平和 / a yakuhai pair -> not pinfu
     yakuhai_pair = tiles(
         ["1m", "2m", "3m"], ["4p", "5p", "6p"], ["7s", "8s", "9s"],
         ["2s", "3s", "4s"], ["5z", "5z"],
     )
     check("平和: 役牌雀头不成立", "pinfu" not in ids(yakuhai_pair))
 
-    # ---- 一杯口 / 二杯口
+    # ---- 一杯口 / 二杯口 / Iipeikou / Ryanpeikou
     # 用字牌雀头把平和排除掉，单独验证一杯口是 1 番
     iipeikou = tiles(
         ["1m", "2m", "3m"], ["1m", "2m", "3m"], ["4p", "5p", "6p"],
@@ -85,7 +90,7 @@ def test_yaku() -> None:
     check("二杯口: 判出且不重复算一杯口", "ryanpeikou" in info and "iipeikou" not in info)
     check("二杯口: 符数按 30（不是七对子的 25）", fu(ryanpeikou) == 30, str(fu(ryanpeikou)))
 
-    # ---- 三色同顺 / 一气通贯
+    # ---- 三色同顺 / 一气通贯 / sanshoku / ittsu
     sanshoku = tiles(
         ["1m", "2m", "3m"], ["1p", "2p", "3p"], ["1s", "2s", "3s"],
         ["4m", "5m", "6m"], ["5z", "5z"],
@@ -102,7 +107,7 @@ def test_yaku() -> None:
     check("一气通贯: 2 番", analyze_hand(ittsu)["han"] == 2,
           str(analyze_hand(ittsu)["han"]))
 
-    # ---- 对对和 / 三暗刻（四组刻子全暗 = 四暗刻）
+    # ---- 对对和 / 三暗刻（四组刻子全暗 = 四暗刻） / toitoi / sanankou (four concealed triplets = suuankou)
     toitoi = tiles(
         ["1m", "1m", "1m"], ["2p", "2p", "2p"], ["3s", "3s", "3s"],
         ["4m", "4m", "4m"], ["5p", "5p"],
@@ -112,6 +117,7 @@ def test_yaku() -> None:
     check("四暗刻: 全暗四刻子判役满", "suuankou" in info, str(sorted(info)))
 
     # 三组暗刻 + 一组副露顺子 -> 三暗刻（且不是对对和、不是四暗刻）
+    # three concealed triplets + one open run -> sanankou (not toitoi, not suuankou)
     sans_ankou = tiles(
         ["1m", "1m", "1m"], ["2p", "2p", "2p"], ["3s", "3s", "3s"], ["5p", "5p"]
     )
@@ -120,7 +126,7 @@ def test_yaku() -> None:
     check("三暗刻: 不是四暗刻", "suuankou" not in info)
     check("三暗刻: 也不是对对和（有一组顺子）", "toitoi" not in info)
 
-    # ---- 小三元
+    # ---- 小三元 / shousangen
     shousangen = tiles(
         ["5z", "5z", "5z"], ["6z", "6z", "6z"], ["1m", "2m", "3m"],
         ["4p", "5p", "6p"], ["7z", "7z"],
@@ -128,7 +134,7 @@ def test_yaku() -> None:
     info = ids(shousangen)
     check("小三元: 判出（修复前判不出）", "shousangen" in info, str(sorted(info)))
 
-    # ---- 混全带幺九 / 纯全带幺九
+    # ---- 混全带幺九 / 纯全带幺九 / chanta / junchan
     chanta = tiles(
         ["1m", "2m", "3m"], ["7p", "8p", "9p"], ["1s", "1s", "1s"],
         ["7z", "7z", "7z"], ["9m", "9m"],
@@ -140,14 +146,14 @@ def test_yaku() -> None:
     )
     check("纯全带幺九: 判出", "junchan" in ids(junchan))
 
-    # ---- 绿一色
+    # ---- 绿一色 / ryuuiisou
     ryuuiisou = tiles(
         ["2s", "3s", "4s"], ["2s", "3s", "4s"], ["6s", "6s", "6s"],
         ["8s", "8s", "8s"], ["6z", "6z"],
     )
     check("绿一色: 判出", "ryuuiisou" in ids(ryuuiisou))
 
-    # ---- 七对子（纯七对拆不成标准型）
+    # ---- 七对子（纯七对拆不成标准型） / chiitoi (a pure seven-pair hand cannot be parsed as the standard form)
     chiitoi = tiles(
         ["1m", "1m"], ["2m", "2m"], ["3m", "3m"], ["4p", "4p"],
         ["5p", "5p"], ["6s", "6s"], ["7s", "7s"],
@@ -157,7 +163,7 @@ def test_yaku() -> None:
           (r["han"], r["fu"], r["points"]) == (2, 25, 1600),
           f"{r['han']}番{r['fu']}符{r['points']}点")
 
-    # ---- 国士无双
+    # ---- 国士无双 / kokushi
     kokushi = tiles(
         ["1m", "9m"], ["1p", "9p"], ["1s", "9s"],
         ["1z", "2z", "3z", "4z", "5z", "6z", "7z"], ["1m"],
@@ -165,7 +171,7 @@ def test_yaku() -> None:
     check("国士无双: 13 番", analyze_hand(kokushi)["han"] >= 13)
 
 
-# ------------------------------------------------------- 小四喜的误判
+# ------------------------------------------------------- 小四喜的误判 / shousuushii false positive
 def test_shousuushii() -> None:
     three_winds_pair = tiles(
         ["1z", "1z", "1z"], ["2z", "2z", "2z"], ["3z", "3z", "3z"],
@@ -190,10 +196,10 @@ def test_shousuushii() -> None:
     check("大四喜: 四风刻成立", "daisuushii" in ids(four_winds))
 
 
-# ------------------------------------------------------------------ 点数
+# ------------------------------------------------------------------ 点数 / points
 def test_points() -> None:
     table = [
-        # (番, 符, 闲荣, 闲自摸, 庄荣, 庄自摸)
+        # (番, 符, 闲荣, 闲自摸, 庄荣, 庄自摸) / (han, fu, non-dealer ron, non-dealer tsumo, dealer ron, dealer tsumo)
         (1, 30, 1000, 1100, 1500, 1500),
         (2, 30, 2000, 2000, 2900, 3000),
         (2, 20, 1300, 1500, 2000, 2100),

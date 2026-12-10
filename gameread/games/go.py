@@ -8,6 +8,19 @@
 
 不用 KMeans：棋子的开场/残局数量差异很大，聚类中心容易漂移，把白子和
 棋盘底色合并到一簇里。
+
+Go: pure color classification, no templates needed. The approach mirrors the other
+board games, but samples sit on line intersections:
+
+1. the median of all intersection mean colors is the board background (usually the
+   most common tone, since empty points dominate);
+2. each point's Lab distance to the background is split into empty / occupied at the
+   widest gap;
+3. occupied points are split by brightness V: darker than the background is black,
+   brighter is white.
+
+KMeans is not used: stone counts vary hugely between opening and endgame, so cluster
+centers drift and white stones merge with the board background.
 """
 
 from __future__ import annotations
@@ -29,6 +42,10 @@ class GoAdapter(GameAdapter):
 
     19×19（可配 9/13）交叉点，只判断每个点是黑、白还是空，不需要模板。
     做法是取所有格点颜色的中位数当棋盘底色，再按 Lab 距离和亮度分黑白。
+
+    Go. 19x19 (9/13 configurable) intersections; each point is classified black, white,
+    or empty without templates. The median of all point colors is the background, and
+    Lab distance plus brightness separate black from white.
     """
 
     default_config = {
@@ -46,11 +63,14 @@ class GoAdapter(GameAdapter):
     }
 
     def __init__(self, config=None):
-        """记录棋盘边长（9/13/19）。"""
+        """记录棋盘边长（9/13/19）。
+
+        Record the board size (9/13/19).
+        """
         super().__init__(config)
         self.size_n = int(self.config["board_size"])
 
-    # ---------------------------------------------------------------- 采样
+    # ---------------------------------------------------------------- 采样 / sampling
     def _patches(self, frame: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         quad = resolve_quad(self.config["quad"], *frame.shape[1::-1])
         warped, _matrix, margin = vision.warp_quad_expanded(
@@ -68,7 +88,7 @@ class GoAdapter(GameAdapter):
         )
         return warped, patches
 
-    # ---------------------------------------------------------------- 分类
+    # ---------------------------------------------------------------- 分类 / classification
     def _classify(self, patches: np.ndarray):
         n = self.size_n
         colors = patches.reshape(n, n, -1, 3).mean(axis=2)
@@ -92,11 +112,15 @@ class GoAdapter(GameAdapter):
         if high - low >= float(self.config["min_gap"]):
             threshold = (low + high) / 2.0
         else:
-            threshold = float("inf")  # 分不开，就当全空
+            threshold = float("inf")  # 分不开，就当全空 / cannot split, treat all as empty
 
         # 只看每格中心区域：棋子在中心，棋盘线只擦过边缘。
         # 原来逐格算 median(max(通道))，整盘 19×19 要 361 次小数组运算；
         # 这里一次性切片再沿 (块高, 块宽) 归约，数学上完全等价。
+        # Only the center of each cell is used: stones sit in the middle and board
+        # lines only clip the edges. The old code took median(max(channel)) per cell,
+        # 361 small-array operations on a 19x19 board; slicing once and reducing over
+        # (block height, block width) is mathematically equivalent.
         n = self.size_n
         ph, pw = patches.shape[2], patches.shape[3]
         ch, cw = max(1, int(ph * 0.6)), max(1, int(pw * 0.6))
@@ -118,6 +142,7 @@ class GoAdapter(GameAdapter):
         )
 
         # 置信度沿用原来的线性折算；除零靠 max(1.0, ...) 兜住
+        # Confidence keeps the old linear scaling; max(1.0, ...) guards the division.
         black_conf = np.clip(
             (black_cut - center_v) / np.maximum(1.0, black_cut), 0.0, 1.0
         )
@@ -135,6 +160,7 @@ class GoAdapter(GameAdapter):
                     confidence[r][c] = float(white_conf[r, c])
                 elif is_unknown[r, c]:
                     # 明显不是底色，但又不够黑也不够白
+                    # Clearly not background, yet neither black nor white.
                     board[r][c] = "?"
         unknown = int(is_unknown.sum())
 
@@ -150,12 +176,18 @@ class GoAdapter(GameAdapter):
         stats["occupied_ratio"] = occupied / float(n * n)
         if stats["occupied_ratio"] > 0.85:
             # 背景色是用"所有格点的中位数"估的，棋盘快满时中位数会变成棋子色
+            # The background is the median of all points; on a nearly full board the
+            # median turns into stone color.
             stats["dense_board"] = True
         return board, confidence, stats
 
-    # ---------------------------------------------------------------- 主流程
+    # ---------------------------------------------------------------- 主流程 / main flow
     def read(self, frame: np.ndarray) -> GameState:
-        """读一帧：采样所有交叉点，按颜色分黑白，输出棋盘和 SGF 点位。"""
+        """读一帧：采样所有交叉点，按颜色分黑白，输出棋盘和 SGF 点位。
+
+        Read one frame: sample every intersection, classify colors, and emit the board
+        and SGF points.
+        """
         state = self._state(frame)
         if not self.config.get("quad"):
             return state.fail(
@@ -183,6 +215,7 @@ class GoAdapter(GameAdapter):
         )
         if blacks + whites == 0:
             # 空盘（开局）是合法局面，不算识别失败，但要标出来方便排查
+            # An empty board (opening) is legal, not a failure, but flag it for debugging.
             state.extra["empty_board"] = True
             if not self.config.get("allow_empty_board", True):
                 state.ok = False

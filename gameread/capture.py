@@ -7,6 +7,12 @@
 - ``pillow`` : Pillow 的 ImageGrab，零额外依赖，够用但慢
 
 默认 ``auto``：按 dxcam -> mss -> pillow 的顺序挑第一个可用的。
+
+Screen capture layer: find a window and grab frames. Image acquisition only -- never
+touches game memory or processes. Three backends: ``dxcam`` (Windows DXGI Desktop
+Duplication, fastest, optional), ``mss`` (cross-platform, fast, recommended), ``pillow``
+(Pillow ImageGrab, no extra deps, slow but works). Default ``auto`` picks the first
+available in the order dxcam -> mss -> pillow.
 """
 
 from __future__ import annotations
@@ -43,7 +49,11 @@ if IS_WINDOWS:
 
 
 def enable_dpi_awareness() -> None:
-    """必须在创建任何窗口/抓图之前调用，否则高 DPI 下坐标和截图尺寸都会错。"""
+    """必须在创建任何窗口/抓图之前调用，否则高 DPI 下坐标和截图尺寸都会错。
+
+    Call before creating any window or grabbing frames; otherwise DPI scaling skews both
+    coordinates and image size.
+    """
     if not IS_WINDOWS:
         return
     try:
@@ -56,7 +66,10 @@ def enable_dpi_awareness() -> None:
 
 
 def list_windows(keyword: str | None = None) -> list[tuple[int, str]]:
-    """列出可见的顶层窗口标题，可按关键字过滤。"""
+    """列出可见的顶层窗口标题，可按关键字过滤。
+
+    List visible top-level window titles, optionally filtered by keyword.
+    """
     if not IS_WINDOWS:
         return []
     results: list[tuple[int, str]] = []
@@ -79,13 +92,19 @@ def list_windows(keyword: str | None = None) -> list[tuple[int, str]]:
 
 
 def find_window(keyword: str) -> tuple[int, str] | None:
-    """按标题子串找窗口，找不到返回 None。"""
+    """按标题子串找窗口，找不到返回 None。
+
+    Find a window whose title contains the keyword; None if there is no match.
+    """
     hits = list_windows(keyword)
     return hits[0] if hits else None
 
 
 def get_client_rect(hwnd: int) -> tuple[int, int, int, int]:
-    """返回客户区在屏幕上的 (left, top, width, height)。"""
+    """返回客户区在屏幕上的 (left, top, width, height)。
+
+    Return the client area's (left, top, width, height) on screen.
+    """
     if not IS_WINDOWS:
         raise RuntimeError("窗口定位仅支持 Windows")
     rect = _RECT()
@@ -105,6 +124,10 @@ class Grabber:
 
     region 用 (left, top, width, height) 的屏幕绝对坐标；None 表示整个主屏。
     传 ``window="窗口标题关键字"`` 则每次 grab 都跟随该窗口客户区。
+
+    Screen grabber. ``region`` uses absolute screen coordinates (left, top, width,
+    height); None means the whole primary screen. Passing ``window="title keyword"``
+    makes every grab follow that window's client area.
     """
 
     def __init__(
@@ -115,7 +138,10 @@ class Grabber:
         image: str | Path | None = None,
         monitor_index: int = 1,
     ):
-        """打开采集后端；``image`` 给定时退化为读单张图片。"""
+        """打开采集后端；``image`` 给定时退化为读单张图片。
+
+        Open the capture backend; giving ``image`` degrades to reading a single image.
+        """
         self.backend = backend
         self.region = region
         self.window_keyword = window
@@ -146,6 +172,11 @@ class Grabber:
         一个都装不上时退回 pillow（Pillow 本身就是 PIL 的模块，几乎必然存在）；
         每个候选失败的原因都记进 debug 日志——"为什么没走 dxcam" 是排查
         采集卡顿的常见第一个问题。
+
+        Pick the first backend in the order dxcam -> mss -> pillow that imports. If none
+        is installed, fall back to pillow (Pillow ships with PIL, so it is nearly always
+        there). Every failed candidate and its reason goes to the debug log: "why isn't
+        dxcam being used" is the usual first question when capture stutters.
         """
         for name in ("dxcam", "mss", "pillow"):
             try:
@@ -204,10 +235,13 @@ class Grabber:
             return left, top, width, height
         if self.region is not None:
             return self.region
-        return (0, 0, 0, 0)  # 0,0,0,0 表示整个主屏
+        return (0, 0, 0, 0)  # 0,0,0,0 表示整个主屏 / 0,0,0,0 means the whole primary screen
 
     def grab(self) -> np.ndarray:
-        """返回 BGR 格式的 numpy 图像。"""
+        """返回 BGR 格式的 numpy 图像。
+
+        Return a BGR numpy image.
+        """
         if self.backend == "file":
             if self._static is None:
                 self._static = self._load_image(self.image_path)  # type: ignore[arg-type]
@@ -231,6 +265,7 @@ class Grabber:
                 frame = self._cam.grab(region=(left, top, left + width, top + height))
             if frame is None:
                 # DXGI 在画面无变化时会返回 None，稍等再取一帧
+                # DXGI returns None when the screen did not change; wait and grab again
                 time.sleep(0.02)
                 frame = self._cam.grab()
                 if frame is None:
@@ -249,21 +284,30 @@ class Grabber:
         return np.asarray(img)[:, :, ::-1].copy()
 
     def close(self) -> None:
-        """释放后台采集句柄。可重复调用。"""
+        """释放后台采集句柄。可重复调用。
+
+        Release the background capture handle. Safe to call more than once.
+        """
         if self._sct is not None:
             self._sct.close()
             self._sct = None
         if self._cam is not None:
             try:
                 self._cam.release()
-            except Exception as exc:  # 释放失败不影响退出，但留个记录
+            except Exception as exc:  # 释放失败不影响退出，但留个记录 / keep going, but log it
                 logger.debug("dxcam release 失败: %s", exc)
             self._cam = None
 
     def __enter__(self) -> "Grabber":
-        """支持 ``with Grabber(...) as g:``，退出时自动释放。"""
+        """支持 ``with Grabber(...) as g:``，退出时自动释放。
+
+        Support ``with Grabber(...) as g:``; the handle is released on exit.
+        """
         return self
 
     def __exit__(self, *exc) -> None:
-        """with 块结束（含异常）时释放采集句柄。"""
+        """with 块结束（含异常）时释放采集句柄。
+
+        Release the capture handle when the with block ends, even on error.
+        """
         self.close()

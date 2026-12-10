@@ -1,6 +1,10 @@
 """工具函数集：通用辅助功能。
 
 这个模块集中放所有跨模块的工具函数，避免重复代码。
+
+Utility functions: general helpers.
+
+Every cross-module helper lives here so no code gets duplicated.
 """
 from __future__ import annotations
 
@@ -22,6 +26,13 @@ def deep_merge(base: dict, override: dict) -> dict:
 
     Returns:
         合并后的新字典
+
+    Deep-merge two dicts.
+
+    Keys in ``override`` win over ``base``, and when both values are dicts they
+    are merged recursively.
+
+    Returns a new dict; neither input is modified.
     """
     out = copy.deepcopy(base)
     for key, value in override.items():
@@ -44,6 +55,12 @@ def get_project_root() -> Path:
 
     Returns:
         项目根目录的 Path 对象
+
+    Return the project root path.
+
+    Assumes this file is gameread/utils.py in the layout shown above.
+
+    Returns the project root as a Path.
     """
     return Path(__file__).resolve().parent.parent
 
@@ -54,24 +71,33 @@ def setup_logging(level: int = logging.INFO, log_file: str | None = None) -> Non
     Args:
         level: 日志级别，默认 INFO
         log_file: 可选的日志文件路径，不指定则只输出到控制台
+
+    Configure logging.
+
+    ``level`` is the log level (INFO by default). ``log_file`` optionally adds a
+    file handler; without it everything goes to the console only.
     """
     # 清除已存在的 handlers，避免重复
+    # clear existing handlers so nothing is logged twice
     root_logger = logging.getLogger()
     root_logger.handlers.clear()
 
     # 日志格式：时间 模块名 级别 消息
+    # format: time, module name, level, message
     formatter = logging.Formatter(
         "%(asctime)s [%(levelname)-7s] [%(name)s] %(message)s",
         datefmt="%Y-%m-%d %H:%M:%S",
     )
 
     # 控制台输出
+    # console output
     console_handler = logging.StreamHandler()
     console_handler.setLevel(level)
     console_handler.setFormatter(formatter)
     root_logger.addHandler(console_handler)
 
     # 文件输出（可选）
+    # file output (optional)
     if log_file:
         file_handler = logging.FileHandler(log_file, encoding="utf-8")
         file_handler.setLevel(level)
@@ -94,6 +120,11 @@ def load_json_file(path: str | Path, required: bool = True) -> dict | None:
     Raises:
         FileNotFoundError: 文件不存在（当 required=True）
         json.JSONDecodeError: JSON 格式错误
+
+    Load a JSON file.
+
+    With ``required=False`` a missing file returns None instead of raising; a
+    malformed file still raises ``json.JSONDecodeError``.
     """
     import json
 
@@ -124,20 +155,28 @@ _TYPE_MAP: dict[str, Any] = {
 
 
 def _type_matches(value: Any, expected_type: str) -> bool:
-    """判断值的类型是否匹配。bool 是 int 的子类，需要单独排掉。"""
+    """判断值的类型是否匹配。bool 是 int 的子类，需要单独排掉。
+
+    Whether the value matches the expected type; bool subclasses int and has to
+    be ruled out explicitly.
+    """
     if expected_type in ("bool", "boolean"):
         return isinstance(value, bool)
     if expected_type in ("int", "integer", "number", "float"):
         # True/False 不该被当成数字
+        # True/False must not count as numbers
         return isinstance(value, (int, float)) and not isinstance(value, bool)
     expected = _TYPE_MAP.get(expected_type)
     if expected is None:
-        return True  # 未知类型名不做限制
+        return True  # 未知类型名不做限制 / unknown type name, no restriction
     return isinstance(value, expected)
 
 
 def _check_value(value: Any, spec: dict, path: str) -> list[str]:
-    """校验单个值是否符合 spec，返回错误列表。"""
+    """校验单个值是否符合 spec，返回错误列表。
+
+    Check one value against its spec and return the list of errors.
+    """
     errors: list[str] = []
     expected_type = spec.get("type")
 
@@ -159,11 +198,13 @@ def _check_value(value: Any, spec: dict, path: str) -> list[str]:
         errors.append(f"字段值不在允许范围内: {path} 应为 {enum_values}，实际为 {value}")
 
     # 字典：按字段名递归
+    # dict: recurse by field name
     properties = spec.get("properties")
     if isinstance(value, dict) and isinstance(properties, dict):
         errors.extend(validate_config(value, properties, path))
 
     # 列表：按索引模式或统一的 items 模式递归
+    # list: recurse through the index schema or the shared items schema
     if isinstance(value, list):
         if isinstance(properties, dict):
             indexed = {
@@ -197,6 +238,12 @@ def validate_config(config: dict, schema: dict, path_prefix: str = "") -> list[s
 
     Returns:
         错误信息列表，空列表表示验证通过
+
+    Validate a config against a schema.
+
+    The schema is a thin description; the supported keys are listed above.
+
+    Returns the list of error messages; an empty list means the config is valid.
     """
     errors: list[str] = []
 

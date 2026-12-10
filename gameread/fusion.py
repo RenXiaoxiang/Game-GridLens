@@ -12,6 +12,13 @@
     结果:   [B, ., W, .]   ← 每格取出现最多的
 
 注意：投票按「格子」而不是按「整张图」。整图投票只要有一格不同就分票，没用。
+
+Multi-frame fusion: recognize the same position several times and vote cell by cell to
+cut misreads. Worth it when single frames are unsure about some cells (translucent
+pieces, effects covering a card, animation still running). It doubles latency, so it is
+off by default and used only on errors or key positions. The method is plain: vote per
+cell, take the majority. Voting is per cell, not per image -- one differing cell would
+split the vote and the whole image would be wasted.
 """
 
 from __future__ import annotations
@@ -24,6 +31,10 @@ def vote_board(boards: list[list[list[str]]]) -> tuple[list[list[str]], list[lis
 
     返回 ``(融合后的棋盘, 每格一致度)``。一致度 1.0 表示所有帧都相同，
     越低说明该格争议越大，可以拿来标出「不可靠的位置」。
+
+    Vote across several board frames. Returns ``(fused board, per-cell agreement)``. 1.0
+    means every frame agreed; lower values mark contested cells worth flagging as
+    unreliable.
     """
     boards = [b for b in boards if b]
     if not boards:
@@ -52,7 +63,11 @@ def vote_board(boards: list[list[list[str]]]) -> tuple[list[list[str]], list[lis
 
 
 def vote_labels(labels: list[list[str]]) -> tuple[list[str], list[float]]:
-    """多帧「一排卡牌」投票，返回融合结果和每张的一致度。"""
+    """多帧「一排卡牌」投票，返回融合结果和每张的一致度。
+
+    Vote across several frames of one card row; return the fused row and per-card
+    agreement.
+    """
     labels = [l for l in labels if l is not None]
     if not labels:
         return [], []
@@ -73,7 +88,11 @@ def vote_labels(labels: list[list[str]]) -> tuple[list[str], list[float]]:
 
 
 def unreliable(confidence: list[list[float]], threshold: float = 0.66) -> list[tuple[int, int]]:
-    """返回一致度低于阈值的格子坐标，界面上可以标黄提示。"""
+    """返回一致度低于阈值的格子坐标，界面上可以标黄提示。
+
+    Return coordinates of cells whose agreement is below the threshold, so the UI can
+    mark them.
+    """
     out = []
     for r, row in enumerate(confidence):
         for c, value in enumerate(row):

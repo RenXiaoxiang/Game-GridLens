@@ -1,4 +1,8 @@
-"""临时：检查翻译的完整性（占位符是否一致、是否有漏翻）。"""
+"""临时：检查翻译的完整性（占位符是否一致、是否有漏翻）。
+
+Temporary: check translation completeness (placeholder consistency and
+missing translations).
+"""
 
 import re
 import sys
@@ -34,6 +38,7 @@ def main() -> int:
     for key, entry in STRINGS.items():
         for lang in LANGUAGES:
             # 日语和中文共用汉字，「保存」「設定」这种本来就该一样，不算漏翻
+            # Chinese and Japanese share kanji; 保存 / 設定 are supposed to match, so that is not a missing translation
             if lang in ("zh", "ja"):
                 continue
             text = entry.get(lang, "")

@@ -1,4 +1,8 @@
-"""验证变化检测：静止不触发、变化后稳定才触发、冷却生效。"""
+"""验证变化检测：静止不触发、变化后稳定才触发、冷却生效。
+
+Verify change detection: no trigger when idle, trigger only after a change
+settles, and cooldown works.
+"""
 
 from __future__ import annotations
 
@@ -15,7 +19,10 @@ from gameread.watcher import ChangeWatcher  # noqa: E402
 
 
 class FakeGrabber:
-    """假的采集器：返回预设帧序列。"""
+    """假的采集器：返回预设帧序列。
+
+    Fake grabber: returns a preset frame sequence.
+    """
 
     def __init__(self):
         self.frames = []
@@ -46,7 +53,7 @@ def frame(value):
 def main() -> int:
     results = []
 
-    # 1. 静止画面：永不触发
+    # 1. 静止画面：永不触发 / static screen: never fires
     w = make_watcher()
     w.grabber.frames = [frame(100)] * 10
     fired = sum(w.poll() for _ in range(10))
@@ -54,7 +61,7 @@ def main() -> int:
     print(f"[{'PASS' if ok1 else 'FAIL'}] 静止 10 次不触发（实际 {fired}）")
     results.append(ok1)
 
-    # 2. 变化后稳定：应该触发一次
+    # 2. 变化后稳定：应该触发一次 / changes then settles: fires once
     w = make_watcher()
     w.grabber.frames = [frame(100), frame(100), frame(200), frame(200), frame(200), frame(200)]
     fired = sum(w.poll() for _ in range(6))
@@ -62,7 +69,7 @@ def main() -> int:
     print(f"[{'PASS' if ok2 else 'FAIL'}] 变化后稳定触发一次（实际 {fired}）")
     results.append(ok2)
 
-    # 3. 持续变动：不该触发（一直不稳）
+    # 3. 持续变动：不该触发（一直不稳） / keeps changing: must not fire (never settles)
     w = make_watcher()
     w.grabber.frames = [frame(v) for v in (100, 200, 100, 200, 100, 200)]
     fired = sum(w.poll() for _ in range(6))
@@ -70,7 +77,7 @@ def main() -> int:
     print(f"[{'PASS' if ok3 else 'FAIL'}] 持续变动不触发（实际 {fired}）")
     results.append(ok3)
 
-    # 4. 两次独立变化：触发两次
+    # 4. 两次独立变化：触发两次 / two independent changes: fires twice
     w = make_watcher()
     w.grabber.frames = [
         frame(100), frame(100),

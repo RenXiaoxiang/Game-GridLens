@@ -7,6 +7,12 @@
 所以这里做两件事：
 - **去抖**：连续 N 帧状态一致才提交成快照；
 - **差分**：相邻快照对比，推出「落子 / 移动 / 吃子 / 打牌 / 摸牌」这类事件。
+
+Timeline: aggregate per-frame recognition into position snapshots and events. A single
+frame has two natural problems: jitter (half-drawn cards or pieces are read
+mid-animation) and no history (one frame says nothing about what just happened). So this
+module debounces -- a snapshot is committed only after N identical frames -- and then
+diffs adjacent snapshots to infer events such as place, move, capture, draw or discard.
 """
 
 from __future__ import annotations
@@ -22,7 +28,10 @@ _PLAYER = {"w": "白方", "b": "黑方"}
 
 @dataclass
 class Snapshot:
-    """一次「稳定下来」的局面快照。"""
+    """一次「稳定下来」的局面快照。
+
+    A position snapshot taken once the picture settled.
+    """
 
     index: int
     t: float
@@ -36,6 +45,10 @@ class Event:
 
     ``kind`` 取 place / move / capture / remove / change / draw / discard /
     swap / hand_change。
+
+    The difference between two adjacent snapshots, phrased as one readable sentence.
+    ``kind`` is one of place, move, capture, remove, change, draw, discard, swap or
+    hand_change.
     """
 
     kind: str
@@ -47,7 +60,10 @@ class Event:
 
 
 def signature(state: GameState) -> tuple:
-    """用来判断「画面有没有变化」的摘要。"""
+    """用来判断「画面有没有变化」的摘要。
+
+    A digest used to tell whether the picture changed.
+    """
     if state.board:
         return ("board", tuple(tuple(row) for row in state.board))
     hand = state.extra.get("hand")
@@ -62,6 +78,10 @@ def square_name(game: str, r: int, c: int, piece: str = "") -> str:
     """把行列坐标转成中国人习惯的叫法。
 
     象棋：红方路数从右往左数（9-c），黑方从左往右（c+1），线数同理两侧不同。
+
+    Turn row/column coordinates into the names Chinese players use. For xiangqi, red
+    files count right to left (9-c) and black files left to right (c+1); ranks likewise
+    differ per side.
     """
     if game == "chess":
         files = "abcdefgh"
@@ -100,6 +120,10 @@ def detect_event(before: Snapshot, after: Snapshot) -> Event | None:
 
     棋盘类看盘面差分（落子/走子/吃子/提子），卡牌类看手牌多重集差分
     （摸牌/打牌/交换），其余退化成手牌数变化。
+
+    Diff two snapshots and describe what happened; return None when there is nothing to
+    report. Board games are compared cell by cell (place, move, capture, remove), card
+    games by hand multiset (draw, discard, swap), everything else by hand count.
     """
     game = after.state.game
     bb, ab = before.state.board, after.state.board
@@ -202,10 +226,17 @@ def detect_event(before: Snapshot, after: Snapshot) -> Event | None:
 
 
 class Timeline:
-    """把状态流变成快照流 + 事件流。"""
+    """把状态流变成快照流 + 事件流。
+
+    Turn a stream of states into a stream of snapshots and events.
+    """
 
     def __init__(self, stable_frames: int = 2):
-        """``stable_frames`` 是「连续几帧一致才提交」的阈值（至少 1）。"""
+        """``stable_frames`` 是「连续几帧一致才提交」的阈值（至少 1）。
+
+        ``stable_frames`` is how many consecutive identical frames are required before
+        committing (at least 1).
+        """
         self.stable_frames = max(1, int(stable_frames))
         self.snapshots: list[Snapshot] = []
         self.events: list[Event] = []
@@ -217,13 +248,20 @@ class Timeline:
 
     @property
     def last(self) -> Snapshot | None:
-        """最近一次提交的快照；还没有快照时返回 None。"""
+        """最近一次提交的快照；还没有快照时返回 None。
+
+        The most recently committed snapshot; None before the first one.
+        """
         return self.snapshots[-1] if self.snapshots else None
 
     def push(self, state: GameState, t: float = 0.0) -> Event | None:
         """喂一帧识别结果，返回因此产生的事件（还没有就返回 None）。
 
         连续 ``stable_frames`` 帧签名一致才算稳定，避免抓到动画中间态。
+
+        Feed one recognition result and return the event it produced, or None. A
+        position counts as stable after ``stable_frames`` identical signatures, which
+        keeps mid-animation frames out.
         """
         if not state.ok:
             self.skipped += 1
@@ -258,9 +296,12 @@ class Timeline:
                 self.events.append(event)
         return event
 
-    # ------------------------------------------------------------------ 汇总
+    # ------------------------------------------------------------------ 汇总 / Summary
     def summary(self) -> dict:
-        """整体统计，用于 ``--timeline`` 的 JSON 输出。"""
+        """整体统计，用于 ``--timeline`` 的 JSON 输出。
+
+        Overall statistics, used for the ``--timeline`` JSON output.
+        """
         return {
             "snapshots": len(self.snapshots),
             "events": len(self.events),
@@ -273,5 +314,9 @@ class Timeline:
 
 
 def player_name(turn: str | None) -> str:
-    """把 ``"w"`` / ``"b"`` 翻成中文名；未知返回「未知方」。"""
+    """把 ``"w"`` / ``"b"`` 翻成中文名；未知返回「未知方」。
+
+    Map ``"w"`` / ``"b"`` to the Chinese side name; unknown turns return an unknown-side
+    label.
+    """
     return _PLAYER.get(turn or "", "未知方")

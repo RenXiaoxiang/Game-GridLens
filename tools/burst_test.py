@@ -1,4 +1,8 @@
-"""验证三张截图策略：变化后能等到稳定帧，静止时很快返回。"""
+"""验证三张截图策略：变化后能等到稳定帧，静止时很快返回。
+
+Verify the three-shot strategy: wait for a stable frame after a change, and
+return quickly when the screen is static.
+"""
 
 from __future__ import annotations
 
@@ -15,7 +19,10 @@ from gameread.watcher import grab_stable  # noqa: E402
 
 
 class FakeGrabber:
-    """按顺序返回预设帧。"""
+    """按顺序返回预设帧。
+
+    Return preset frames in order.
+    """
 
     def __init__(self, frames):
         self.frames = frames
@@ -34,28 +41,28 @@ def frame(value):
 def main() -> int:
     results = []
 
-    # 1. 一开始就静止：应该 2 张就判定稳定
+    # 1. 一开始就静止：应该 2 张就判定稳定 / static from the start: two frames should already count as stable
     g = FakeGrabber([frame(100)] * 5)
     stable, shots = grab_stable(g, max_wait_ms=100)
     ok1 = stable is not None and shots == 2
     print(f"[{'PASS' if ok1 else 'FAIL'}] 静止直接稳定：截 {shots} 张")
     results.append(ok1)
 
-    # 2. 前两帧在动，第三帧才停
+    # 2. 前两帧在动，第三帧才停 / motion in the first two frames, stops on the third
     g = FakeGrabber([frame(100), frame(180), frame(220), frame(220), frame(220)])
     stable, shots = grab_stable(g, max_wait_ms=300)
     ok2 = stable is not None and int(stable[0, 0, 0]) == 220
     print(f"[{'PASS' if ok2 else 'FAIL'}] 动画后取到稳定帧：值 {int(stable[0,0,0])}，截 {shots} 张")
     results.append(ok2)
 
-    # 3. 一直在动：超时返回最后一帧，不卡死
+    # 3. 一直在动：超时返回最后一帧，不卡死 / always moving: return the last frame on timeout, do not hang
     g = FakeGrabber([frame(60 + (i * 30) % 150) for i in range(30)])
     stable, shots = grab_stable(g, max_wait_ms=120)
     ok3 = stable is not None and shots >= 2
     print(f"[{'PASS' if ok3 else 'FAIL'}] 持续变动超时返回：截 {shots} 张")
     results.append(ok3)
 
-    # 4. 20ms 间隔是否生效（4 张约 60ms）
+    # 4. 20ms 间隔是否生效（4 张约 60ms） / is the 20ms gap effective (4 frames ~ 60ms)
     import time
 
     g = FakeGrabber([frame(100), frame(200), frame(200)])

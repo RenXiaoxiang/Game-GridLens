@@ -16,7 +16,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
-# 允许出现在文档里的敏感词（不是真的泄露）
+# 允许出现在文档里的敏感词（不是真的泄露） / words that may appear in docs (not real leaks)
 SAFE = {"ren770459557@qq.com"}  # 这是作者自己的邮箱，是有意留的
 
 PRIVACY_PATTERNS = [
@@ -43,7 +43,10 @@ def tracked_files() -> list[str]:
 
 
 def check_temp_files() -> list[str]:
-    """临时脚本 / 缓存 / 备份。"""
+    """临时脚本 / 缓存 / 备份。
+
+    Temporary scripts, caches, and backups.
+    """
     issues = []
     for path in ROOT.rglob("*"):
         if any(x in path.parts for x in (".git", "dist", "build")):
@@ -93,7 +96,10 @@ def check_test_artifacts(files: list[str]) -> list[str]:
 
 
 def check_docs() -> tuple[int, int, list[str]]:
-    """注释覆盖：模块/类/公共函数。"""
+    """注释覆盖：模块/类/公共函数。
+
+    Docstring coverage: modules, classes, and public functions.
+    """
     total_fn = missing_fn = 0
     missing: list[str] = []
     for path in ROOT.rglob("*.py"):
@@ -116,7 +122,10 @@ def check_docs() -> tuple[int, int, list[str]]:
 
 
 def check_unused_tools() -> list[str]:
-    """tools/ 下没人引用的脚本。"""
+    """tools/ 下没人引用的脚本。
+
+    Scripts under tools/ that nothing references.
+    """
     tools_dir = ROOT / "tools"
     if not tools_dir.is_dir():
         return []

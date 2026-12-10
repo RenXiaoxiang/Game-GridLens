@@ -1,4 +1,7 @@
-"""验证扑克牌型评估。"""
+"""验证扑克牌型评估。
+
+Verify poker hand evaluation.
+"""
 
 import sys
 from pathlib import Path

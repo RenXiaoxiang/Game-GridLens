@@ -9,6 +9,20 @@ Balatro 的界面和炉石类似——没有棋盘，只有几排卡牌。所以
 槽位占用用「边缘能量 + 与底色差」判断，比找旋转矩形稳。
 牌面本身（点数/花色）需要模板：templates/balatro/ 下放 AS.png、KH.png 这类图，
 文件名就是标签。没有模板时只输出张数和位置。
+
+Balatro: hand, jokers, and played area.
+
+Its UI resembles Hearthstone — no board, just rows of cards — so it uses regions plus
+slots:
+
+1. the hand sits at the bottom, up to 8 cards in a row;
+2. jokers sit upper-middle, up to 5 slots;
+3. the played area is in the center.
+
+Occupancy combines edge energy with distance from the background, which is steadier
+than finding rotated rectangles. Card faces (rank/suit) need templates: put AS.png,
+KH.png etc. in templates/balatro/, using the file name as the label. Without templates
+only counts and positions are reported.
 """
 
 from __future__ import annotations
@@ -22,6 +36,7 @@ from . import cards
 
 DEFAULT_AREAS = {
     # 相对窗口的归一化坐标，对不上就跑 calibrate 调
+    # Window-normalized coordinates; run calibrate if they do not line up.
     "hand": {"x": 0.20, "y": 0.775, "w": 0.60, "h": 0.185},
     "jokers": {"x": 0.285, "y": 0.44, "w": 0.43, "h": 0.13},
     "played": {"x": 0.285, "y": 0.29, "w": 0.43, "h": 0.12},
@@ -37,6 +52,10 @@ class BalatroAdapter(GameAdapter):
 
     没有棋盘，只有三排卡牌：底部手牌、中上小丑牌、中央出牌区。
     按槽位等分判断有没有牌，再交给模板匹配认牌面；牌面增强另外用颜色判断。
+
+    Balatro. No board, just three rows of cards: hand at the bottom, jokers
+    upper-middle, played area in the center. Fixed slots decide occupancy, templates
+    name the face, and card enhancements are classified by color separately.
     """
 
     default_config = {
@@ -50,17 +69,25 @@ class BalatroAdapter(GameAdapter):
     }
 
     def __init__(self, config=None):
-        """加载扑克牌与小丑牌两套模板（小丑牌模板缺省时只认扑克牌）。"""
+        """加载扑克牌与小丑牌两套模板（小丑牌模板缺省时只认扑克牌）。
+
+        Load the playing-card and joker template banks (without joker templates, only
+        cards are recognized).
+        """
         super().__init__(config)
         bank = vision.TemplateBank(self.template_dir, size=(40, 60))
         self.bank = bank if bank.ready else None
         # 小丑牌单独一套模板：尺寸和扑克牌不同，图案也完全不同
+        # Jokers use a separate bank: different size and completely different art.
         joker_bank = vision.TemplateBank(self.template_dir / "jokers", size=(64, 80))
         self.joker_bank = joker_bank if joker_bank.ready else None
 
-    # ------------------------------------------------------------------ 工具
+    # ------------------------------------------------------------------ 工具 / helpers
     def _occupied_flags(self, region: np.ndarray, slots: int):
-        """返回每个槽位是否有牌，以及占用分数。"""
+        """返回每个槽位是否有牌，以及占用分数。
+
+        Return whether each slot holds a card, plus the occupancy scores.
+        """
         return cards.occupied_flags(
             region, slots, self.config.get("occupied_threshold")
         )
@@ -102,6 +129,7 @@ class BalatroAdapter(GameAdapter):
                     enhancement = enh["id"]
                     self._enhancements[label] = enhancement
                     # 按槽位单独记一份：手里有两张同名牌时，dict 会互相覆盖
+                    # Record per slot: a dict would overwrite one of two identical cards.
                     self._enhance_list.append(
                         {"slot": i, "card": label, "enhance": enhancement}
                     )
@@ -116,9 +144,12 @@ class BalatroAdapter(GameAdapter):
             self._pending.append(state_add)
         return labels
 
-    # ------------------------------------------------------------------ 主流程
+    # ------------------------------------------------------------------ 主流程 / main flow
     def read(self, frame: np.ndarray) -> GameState:
-        """读一帧：手牌、小丑牌、出牌区，外加每张手牌的增强类型。"""
+        """读一帧：手牌、小丑牌、出牌区，外加每张手牌的增强类型。
+
+        Read one frame: hand, jokers, played area, plus each hand card's enhancement.
+        """
         state = self._state(frame)
         areas = self.config["areas"]
         self._pending = []

@@ -6,6 +6,16 @@
 - 多一个「我方」下拉框，决定棋盘显示方向和"轮到谁"。
 
 只适配网格类棋盘：五子棋、围棋（只读黑白位置，最快）、中国象棋（还要认字）。
+
+Graphical UI: screen -> game -> my side -> click Recognize.
+
+What changed from the previous version:
+- no continuous loop any more, one click recognizes one frame;
+- clicking Recognize locates the board automatically first, so no prior calibration is needed;
+- a new "my side" dropdown sets board orientation and whose turn it is.
+
+Only grid boards are supported: Gomoku, Go (black/white positions only, fastest) and
+Chinese chess (piece types must also be recognized).
 """
 
 from __future__ import annotations
@@ -34,34 +44,42 @@ from .watcher import grab_stable
 
 logger = logging.getLogger(__name__)
 
-# 网格棋盘类 + 区域类
+# 网格棋盘类 + 区域类 / grid board games + region games
 GAME_ORDER = ["gomoku", "go", "xiangqi", "chess", "mahjong_soul", "balatro"]
 
 
 def game_label(game: str) -> str:
-    """游戏显示名，跟随当前语言（不用静态字典，切语言后要能变）。"""
+    """游戏显示名，跟随当前语言（不用静态字典，切语言后要能变）。
+
+    Display name of the game in the current UI language; computed on every call so a
+    language switch takes effect.
+    """
     return t(f"game.{game}")
 
 
 def game_from_label(label: str) -> str | None:
-    """把下拉框里显示的名字反查回适配器名。"""
+    """把下拉框里显示的名字反查回适配器名。
+
+    Map the name shown in the dropdown back to the adapter key.
+    """
     for key in GAME_ORDER:
         if game_label(key) == label:
             return key
     return None
 
 
-# (行, 列) —— 只放网格型棋盘
+# (行, 列) —— 只放网格型棋盘 / (rows, cols); grid boards only
 BOARD_SHAPES = {"gomoku": (15, 15), "go": (19, 19), "xiangqi": (10, 9), "chess": (8, 8)}
-# 检测棋盘线时要数的线数（比格数多 1）
+# 检测棋盘线时要数的线数（比格数多 1） / lines to count when detecting the grid (one more than cells)
 DETECT_SHAPES = {"gomoku": (15, 15), "go": (19, 19), "xiangqi": (10, 9), "chess": (9, 9)}
 #: 区域类游戏「手动标定」时依次让用户框选的区域（按重要性排序）
+#: regions the user boxes in manual calibration for region games, most important first
 AREA_KEYS = {
     "mahjong_soul": ("hand", "river"),
     "hearthstone": ("hand", "board"),
     "balatro": ("hand", "jokers"),
 }
-# 我方执子选项
+# 我方执子选项 / choices for my side
 SIDE_KEYS = {
     "gomoku": ["side.black", "side.white"],
     "go": ["side.black", "side.white"],
@@ -70,19 +88,22 @@ SIDE_KEYS = {
     "mahjong_soul": ["side.self"],
     "balatro": ["side.solo"],
 }
-# 这个选项表示「看到的是对手视角」，棋盘要翻转
+# 这个选项表示「看到的是对手视角」，棋盘要翻转 / this choice means seeing the opponent's view, so the board is flipped
 FLIP_KEY = {
     "gomoku": "side.white",
     "go": "side.white",
     "xiangqi": "side.black_side",
     "chess": "side.black_side",
 }
-# 选这一方时把棋盘转 180°，让己方在下方
+# 选这一方时把棋盘转 180°，让己方在下方 / picking this side rotates the board 180° so my side sits at the bottom
 FLIP_SIDE = {"gomoku": "白棋", "go": "白棋", "xiangqi": "黑方", "chess": "黑方"}
 
 
 def side_label(game: str, key: str) -> str:
-    """把 side.* key 翻成当前语言；未知 key 原样返回。"""
+    """把 side.* key 翻成当前语言；未知 key 原样返回。
+
+    Translate a side.* key into the current language; unknown keys are returned as-is.
+    """
     return t(key) if key.startswith("side.") else key
 
 _PREVIEW_MAX_W = 700
@@ -106,9 +127,18 @@ class GameReaderApp:
     界面分三块：左上画面预览、右上当前局面、下方分析建议。
     识别是「点一次跑一次」，勾上「自动跟随」后由 :class:`ChangeWatcher`
     检测画面变化自动触发。
+
+    Main window.
+
+    Three panels: preview top-left, current position top-right, analysis suggestions at the
+    bottom. Recognition is one click per run; with "auto follow" checked, ChangeWatcher
+    watches for screen changes and triggers it automatically.
     """
     def __init__(self, root: tk.Tk):
-        """建窗口、装好跨线程回调队列，然后刷新显示器列表。"""
+        """建窗口、装好跨线程回调队列，然后刷新显示器列表。
+
+        Build the window, wire up the cross-thread callback queue, then refresh the monitor list.
+        """
         self.root = root
         self._photo: ImageTk.PhotoImage | None = None
         self._last_frame: np.ndarray | None = None
@@ -121,22 +151,24 @@ class GameReaderApp:
         self._watcher = None
         self._mahjong_tracker = None
         self._busy = False
-        #: 跨线程回调队列（后台线程只往里放，主线程定时取）
+        #: 跨线程回调队列（后台线程只往里放，主线程定时取） / cross-thread callback queue: workers only put, the main thread drains
         self._ui_queue: queue.Queue = queue.Queue()
 
         self.monitors: list[Monitor] = []
         self.config: dict = {}
         #: 配置是否可信。读取失败时为 False，此时**禁止写回**，
         #: 否则一次标定就会把读不出来的配置覆盖成只剩 quad。
+        #: Whether the config is trusted; False after a failed load, when writing back is banned,
+        #: otherwise one calibration would overwrite the unreadable config with just a quad.
         self._config_trusted = True
         self._config_error = ""
         self._build_ui()
         self._refresh_monitors()
         self._on_game_change()
-        # 启动排空循环（必须在主线程里排第一次）
+        # 启动排空循环（必须在主线程里排第一次） / start the drain loop (the first drain must be scheduled on the main thread)
         self.root.after(50, self._drain_ui_queue)
 
-    # ------------------------------------------------------------------ 界面
+    # ------------------------------------------------------------------ 界面 / UI
     def _build_ui(self) -> None:
         root = self.root
         root.title(t("app.title"))
@@ -227,7 +259,7 @@ class GameReaderApp:
         body.rowconfigure(0, weight=3)
         body.rowconfigure(1, weight=2)
 
-        # ---- 左上：画面
+        # ---- 左上：画面 / top-left: preview
         left = ttk.Frame(body)
         left.grid(row=0, column=0, sticky="nsew", padx=(0, 6), pady=(0, 4))
         self.preview = tk.Label(
@@ -240,7 +272,7 @@ class GameReaderApp:
         )
         self.preview.pack(fill="both", expand=True)
 
-        # ---- 右上：当前局面
+        # ---- 右上：当前局面 / top-right: current position
         right = ttk.Frame(body)
         right.grid(row=0, column=1, sticky="nsew", padx=(6, 0), pady=(0, 4))
         self.lbl_position = ttk.Label(right, text=t("panel.position"), padding=(4, 2))
@@ -261,7 +293,7 @@ class GameReaderApp:
         self.state_text.tag_configure("good", foreground="#5ad67d")
         self.state_text.tag_configure("dim", foreground="#7b818c")
 
-        # ---- 下方：分析建议
+        # ---- 下方：分析建议 / bottom: analysis suggestions
         bottom = ttk.Frame(body)
         bottom.grid(row=1, column=0, columnspan=2, sticky="nsew", pady=(4, 8))
         self.lbl_analysis = ttk.Label(bottom, text=t("panel.analysis"), padding=(4, 2))
@@ -291,7 +323,7 @@ class GameReaderApp:
         self.status = ttk.Label(statusbar, text=t("status.ready"), anchor="w", padding=(12, 5))
         self.status.pack(side="left")
 
-        # 右下角：语言选择
+        # 右下角：语言选择 / bottom-right: language selector
         self.lang_var = tk.StringVar(value=LANGUAGES[get_language()])
         self.lang_box = ttk.Combobox(
             statusbar,
@@ -305,9 +337,12 @@ class GameReaderApp:
         self.lbl_lang = ttk.Label(statusbar, text=t("label.language"), padding=(0, 5))
         self.lbl_lang.pack(side="right", padx=(0, 6))
 
-    # ------------------------------------------------------------------ 设置
+    # ------------------------------------------------------------------ 设置 / settings
     def _open_settings(self) -> None:
-        """大模型 API 设置对话框：填地址、模型、Key，可测试连接。"""
+        """大模型 API 设置对话框：填地址、模型、Key，可测试连接。
+
+        LLM API settings dialog: endpoint, model and key, plus a connection test.
+        """
         from .settings import PRESETS, load_llm, save_llm
 
         cfg = load_llm()
@@ -335,7 +370,7 @@ class GameReaderApp:
         preset_box.grid(row=0, column=1, sticky="ew", pady=4)
 
         ttk.Label(frame, text=t("settings.url")).grid(row=1, column=0, sticky="w", pady=4)
-        # 下拉可选、也可手写
+        # 下拉可选、也可手写 / pick from the list or type your own
         url_box = ttk.Combobox(
             frame, textvariable=url_var, width=44,
             values=[v["base_url"] for v in PRESETS.values() if v["base_url"]],
@@ -358,7 +393,7 @@ class GameReaderApp:
             row=4, column=0, columnspan=2, sticky="w", pady=(10, 4)
         )
 
-        # ---- 棋类引擎（可选）
+        # ---- 棋类引擎（可选） / board engine (optional)
         from .settings import load_engines, save_engines
 
         eng = load_engines()
@@ -402,7 +437,10 @@ class GameReaderApp:
         )
 
         def apply_preset(_event=None) -> None:
-            """把服务商预设填进地址/模型/API key 三个输入框。"""
+            """把服务商预设填进地址/模型/API key 三个输入框。
+
+            Fill the provider preset into the endpoint, model and API key fields.
+            """
             data = PRESETS.get(preset_var.get())
             if not data:
                 return
@@ -410,7 +448,7 @@ class GameReaderApp:
             model_var.set(data["model"])
             if data["api_key"]:
                 key_var.set(data["api_key"])
-            # 该服务商常见的模型/地址填进下拉，方便直接挑
+            # 该服务商常见的模型/地址填进下拉，方便直接挑 / fill the dropdown with this provider's common models and endpoints
             models = data.get("models") or []
             model_box.configure(values=models or [data["model"]])
             urls = [v["base_url"] for v in PRESETS.values() if v["base_url"]]
@@ -423,6 +461,11 @@ class GameReaderApp:
 
             必须放后台线程：LLMClient 的超时是 15s，在主线程里等就是整整
             15 秒窗口不重绘、拖不动，用户会以为程序死了。
+
+            Test the connection.
+
+            Must run on a worker thread: LLMClient has a 15 s timeout, and waiting on the main
+            thread freezes the window for 15 seconds; the user assumes the app is dead.
             """
             from .coach import LLMClient
 
@@ -432,13 +475,17 @@ class GameReaderApp:
 
             if not base_url:
                 # 空地址会让 urllib 抛 ValueError（unknown url type），先挡住
+                # an empty URL makes urllib raise ValueError (unknown url type), reject it early
                 status_var.set(t("settings.fail", err="base_url 为空"))
                 return
 
             status_var.set(t("settings.testing"))
 
             def worker() -> None:
-                """后台线程：跑一次 LLM 连接测试，结果排回主线程。"""
+                """后台线程：跑一次 LLM 连接测试，结果排回主线程。
+
+                Worker thread: run one LLM connection test and queue the result back to the main thread.
+                """
                 reply = None
                 error = ""
                 try:
@@ -450,7 +497,10 @@ class GameReaderApp:
                     error = str(exc)
 
                 def apply() -> None:
-                    """主线程回调：把测试结果写到状态栏。"""
+                    """主线程回调：把测试结果写到状态栏。
+
+                    Main-thread callback: write the test result into the status bar.
+                    """
                     if reply:
                         status_var.set(t("settings.ok"))
                     else:
@@ -462,7 +512,11 @@ class GameReaderApp:
 
         def do_save() -> None:
             """保存设置。写盘失败（只读目录、磁盘满）必须告诉用户，
-            不能让对话框静默关掉——用户会以为已经存上了。"""
+            不能让对话框静默关掉——用户会以为已经存上了。
+
+            Save settings. A failed write (read-only directory, full disk) must be reported; the
+            dialog must not close silently, or the user thinks it was saved.
+            """
             try:
                 save_llm(
                     {
@@ -503,6 +557,11 @@ class GameReaderApp:
 
             连 ``docker_available()`` 一起放进后台：它内部要跑 ``docker info``，
             超时 20s；在主线程里调用就是 20 秒窗口假死。
+
+            One-click KataGo install through Docker: background check, build the image, start the container.
+
+            ``docker_available()`` goes to the background as well: it runs ``docker info`` with a
+            20 s timeout, so calling it on the main thread freezes the window for 20 seconds.
             """
             from . import docker_engine
 
@@ -510,17 +569,26 @@ class GameReaderApp:
 
             def set_status(text: str) -> None:
                 # 所有 Tk 变量更新都必须回主线程（走队列，不能直接 after）
-                """把一行日志排到主线程写进状态栏（工作线程不能直接碰控件）。"""
+                # every Tk variable update must go through the main thread (queue, never after())
+                """把一行日志排到主线程写进状态栏（工作线程不能直接碰控件）。
+
+                Queue one log line for the main thread to write into the status bar (worker threads
+                must not touch widgets).
+                """
                 self._post(lambda: status_var.set(text[:90]))
 
             def worker() -> None:
-                """后台线程：检查 Docker 是否可用，然后构建镜像并起容器。"""
+                """后台线程：检查 Docker 是否可用，然后构建镜像并起容器。
+
+                Worker thread: check whether Docker is available, then build the image and start the container.
+                """
                 if not docker_engine.docker_available():
                     set_status(t("settings.docker_need"))
                     return
                 ok, message = docker_engine.install(log=set_status)
                 if ok:
                     # 以前这里直接 remote_var.set(...)，是从工作线程改 Tk 变量
+                    # this used to call remote_var.set(...) here, i.e. from a worker thread
                     self._post(
                         lambda: (
                             remote_var.set(f"127.0.0.1:{docker_engine.DEFAULT_PORT}"),
@@ -533,7 +601,10 @@ class GameReaderApp:
             threading.Thread(target=worker, daemon=True).start()
 
         def do_download_model() -> None:
-            """一键下载 KataGo 权重，带百分比进度。"""
+            """一键下载 KataGo 权重，带百分比进度。
+
+            One-click download of KataGo weights with percentage progress.
+            """
             from . import downloader
 
             existing = downloader.existing_weight()
@@ -542,9 +613,15 @@ class GameReaderApp:
                 return
 
             def worker() -> None:
-                """后台线程：下载权重，进度经队列回主线程。"""
+                """后台线程：下载权重，进度经队列回主线程。
+
+                Worker thread: download weights and report progress through the queue.
+                """
                 def on_progress(done: int, total: int) -> None:
-                    """下载进度回调：算出百分比排到主线程显示。"""
+                    """下载进度回调：算出百分比排到主线程显示。
+
+                    Download progress callback: compute the percentage and queue it for display.
+                    """
                     if total > 0:
                         percent = int(done * 100 / total)
                         self._post(
@@ -580,9 +657,13 @@ class GameReaderApp:
         ttk.Button(buttons, text=t("settings.cancel"), command=win.destroy).pack(side="left", padx=4)
         ttk.Button(buttons, text=t("settings.save"), command=do_save).pack(side="left", padx=4)
 
-    # ------------------------------------------------------------------ 多语言
+    # ------------------------------------------------------------------ 多语言 / i18n / multilingual UI
+    # multilingual UI
     def _on_language_change(self) -> None:
-        """切换语言：换全局语言包，再把界面上所有静态文本刷一遍。"""
+        """切换语言：换全局语言包，再把界面上所有静态文本刷一遍。
+
+        Switch language: swap the global language pack, then refresh every static label.
+        """
         display = self.lang_var.get()
         code = next((c for c, name in LANGUAGES.items() if name == display), None)
         if code is None:
@@ -606,17 +687,19 @@ class GameReaderApp:
         self.btn_baseline.configure(text=t("btn.baseline"))
         self.chk_auto.configure(text=t("btn.auto"))
         # chk_fusion 以前漏了，切语言后这个复选框会停在旧语言
+        # chk_fusion used to be missing, so it stuck to the old language after a switch
         self.chk_fusion.configure(text=t("btn.fusion"))
         self.btn_settings.configure(text=t("btn.settings"))
         self.status.configure(text=t("status.ready"))
         if self._last_frame is None:
             self.preview.configure(text=t("hint.start"))
         # 游戏下拉是翻译过的名字，重建一次；双方选项跟着当前游戏走
+        # the game dropdown holds translated names, rebuild it; side options follow the game
         self.game_box.configure(values=[game_label(g) for g in GAME_ORDER])
         self.game_var.set(game_label(self.current_game()))
         self._on_game_change()
 
-    # ------------------------------------------------------------------ 屏幕
+    # ------------------------------------------------------------------ 屏幕 / screens
     def _refresh_monitors(self) -> None:
         self.monitors = list_monitors()
         labels = [m.label() for m in self.monitors]
@@ -627,7 +710,10 @@ class GameReaderApp:
             self._on_monitor_change()
 
     def current_monitor(self) -> Monitor | None:
-        """当前下拉框选中的屏幕；没有可用屏幕时返回 None。"""
+        """当前下拉框选中的屏幕；没有可用屏幕时返回 None。
+
+        Screen selected in the dropdown; None when no screen is available.
+        """
         idx = self.monitor_box.current()
         return self.monitors[idx] if 0 <= idx < len(self.monitors) else None
 
@@ -642,9 +728,12 @@ class GameReaderApp:
                 text=f"屏幕 {monitor.device}  {monitor.width}×{monitor.height}"
             )
 
-    # ------------------------------------------------------------------ 棋种
+    # ------------------------------------------------------------------ 棋种 / games
     def current_game(self) -> str:
-        """当前下拉框选中的适配器名。"""
+        """当前下拉框选中的适配器名。
+
+        Adapter key selected in the dropdown.
+        """
         return game_from_label(self.game_var.get()) or "gomoku"
 
     def _on_game_change(self) -> None:
@@ -668,13 +757,18 @@ class GameReaderApp:
         # 读配置：只有「文件不存在」算正常（用默认值），其它异常必须让用户知道。
         # 关键点是失败时把 _config_trusted 置 False —— 后面任何写回都会被拒绝，
         # 否则一次手动标定就会把一个读不出来的配置文件覆盖成只剩 quad。
+        # Loading config: only "file missing" is normal (use defaults); anything else must be shown.
+        # The point is to set _config_trusted=False on failure, so every later write-back is refused;
+        # otherwise one manual calibration would reduce an unreadable config to a bare quad.
         self.config = {}
         self._config_trusted = True
         self._config_error = ""
         try:
             self.config = load_config(game)
         except FileNotFoundError:
-            pass  # 没有配置文件是正常状态，适配器会用 default_config
+            # 没有配置文件是正常状态，适配器会用 default_config
+            # No config file is normal; the adapter falls back to default_config.
+            pass
         except Exception as exc:
             self._config_trusted = False
             self._config_error = str(exc)
@@ -687,6 +781,7 @@ class GameReaderApp:
         self._append(t("log.switched", game=game_label(game), mode=self._mode_text(game)))
 
         # 换游戏时重置麻将追踪，避免把上一局的牌河带过来
+        # reset the mahjong tracker on game switch so the last round's river does not leak in
         if game == "mahjong_soul":
             from .skill.mahjong_tracker import MahjongTracker
 
@@ -701,7 +796,10 @@ class GameReaderApp:
         return "区域识别，需先标定 areas"
 
     def is_flipped(self) -> bool:
-        """当前选的「我方」是不是对手视角（需要翻转棋盘）。"""
+        """当前选的「我方」是不是对手视角（需要翻转棋盘）。
+
+        Whether the selected side means the opponent's point of view (the board must be flipped).
+        """
         game = self.current_game()
         flip_key = FLIP_KEY.get(game)
         if flip_key is None:
@@ -709,16 +807,23 @@ class GameReaderApp:
         return self.side_var.get() == side_label(game, flip_key)
 
     def side_key(self) -> str:
-        """当前选中的「我方」对应的 side.* key，供分析层判断黑白。"""
+        """当前选中的「我方」对应的 side.* key，供分析层判断黑白。
+
+        side.* key of the selected side, used by the analysis layer to tell black from white.
+        """
         game = self.current_game()
         for key in SIDE_KEYS[game]:
             if side_label(game, key) == self.side_var.get():
                 return key
         return SIDE_KEYS[game][0]
 
-    # ------------------------------------------------------------------ 识别
+    # ------------------------------------------------------------------ 识别 / recognition
     def _toggle_fusion(self) -> None:
-        """多帧融合开关：开启后每次识别连抓几帧投票，慢但稳。"""
+        """多帧融合开关：开启后每次识别连抓几帧投票，慢但稳。
+
+        Multi-frame fusion switch: when on, each recognition grabs several frames and votes.
+        Slower but steadier.
+        """
         self._append(t("log.fusion_on") if self.fusion_var.get() else t("log.fusion_off"))
 
     def _toggle_auto(self) -> None:
@@ -772,11 +877,25 @@ class GameReaderApp:
         「进度条永远不动 / 分析结果永远不出来」这种毫无线索的假死。
 
         正确做法：塞进队列，由主线程用自己的 after 定时排空。
+
+        Hand a callback to the Tk main thread.
+
+        Never call ``root.after()`` from a worker thread: Python 3.11's tkinter calls into
+        Tcl inside ``_register``, and a cross-thread call raises
+        ``RuntimeError: main thread is not in main loop`` (confirmed in practice).
+        Exceptions in worker threads only reach stderr, and the packaged build has no
+        console, so the symptom is a silent hang where the progress bar never moves and
+        analysis never returns.
+
+        Correct approach: put it on the queue and let the main thread drain it from its own timer.
         """
         self._ui_queue.put(fn)
 
     def _drain_ui_queue(self) -> None:
-        """在主线程里排空跨线程回调队列（每 50ms 一次）。"""
+        """在主线程里排空跨线程回调队列（每 50ms 一次）。
+
+        Drain the cross-thread callback queue on the main thread (every 50 ms).
+        """
         while True:
             try:
                 fn = self._ui_queue.get_nowait()
@@ -792,7 +911,10 @@ class GameReaderApp:
             logger.debug("主线程排空循环结束（窗口已销毁）")
 
     def _finish_busy(self) -> None:
-        """解除「识别中」状态。"""
+        """解除「识别中」状态。
+
+        Clear the "recognizing" state.
+        """
         self._busy = False
         try:
             self.btn_recognize.configure(state="normal")
@@ -820,6 +942,8 @@ class GameReaderApp:
         finally:
             # 提前 return（没找到棋盘 / 缺区域配置）时在这里收尾；
             # 正常路径由异步分析的回调负责解除 busy
+            # Early returns (no board / missing area config) clean up here; the normal path is cleared
+            # by the async analysis callback.
             if not started:
                 self._finish_busy()
 
@@ -829,16 +953,25 @@ class GameReaderApp:
         识别本身很轻（截图 + 定位 + 逐格分类，约 40~200ms），留在主线程；
         耗时的**分析**（麻将要拉 Mortal 最长 20s，围棋要 KataGo genmove 数秒）
         必须丢到后台线程，否则窗口会长时间「未响应」并且无法取消。
+
+        Recognize one frame and show the result. Returns whether analysis was handed to a
+        worker thread.
+
+        Recognition itself is cheap (grab + locate + per-cell classify, about 40-200 ms) and
+        stays on the main thread. The slow part, analysis (Mortal can take up to 20 s for
+        mahjong, KataGo genmove takes seconds for Go), must go to a worker thread, or the
+        window shows "not responding" for a long time and cannot be cancelled.
         """
         t0 = time.time()
         frames: list = []
         with Grabber(backend="auto", region=monitor.rect) as grabber:
             # 变动后连抓几张，取「完全不动」的那张，避免抓到动画中间
+            # grab a few frames after a change and keep the fully still one, avoiding mid-animation frames
             frame, _shots = grab_stable(grabber)
             if frame is None:
                 frame = grabber.grab()
             frames.append(frame)
-            # 开了多帧融合就再抓两张，后面逐格投票
+            # 开了多帧融合就再抓两张，后面逐格投票 / with fusion on, grab two more frames and vote per cell later
             if self.fusion_var.get():
                 for _ in range(2):
                     extra, _n = grab_stable(grabber, max_wait_ms=200)
@@ -854,6 +987,7 @@ class GameReaderApp:
         if game in BOARD_SHAPES:
             det_rows, det_cols = DETECT_SHAPES.get(game, BOARD_SHAPES[game])
             # 自动定位的参数允许在 configs/<游戏>.json 的 "detect" 块里微调
+            # auto-locate tuning lives in the "detect" block of configs/<game>.json
             quad = detect_board_quad(
                 frame, det_rows, det_cols, tuning=self.config.get("detect")
             )
@@ -886,6 +1020,7 @@ class GameReaderApp:
             state = adapter.read(frame)
 
             # 多帧融合：同一局面多识别几帧，逐格投票取多数
+            # fusion: recognize the same position over several frames and take the per-cell majority
             if self.fusion_var.get() and len(frames) > 1 and state.board:
                 from .fusion import unreliable, vote_board
 
@@ -908,6 +1043,8 @@ class GameReaderApp:
         finally:
             # GameAdapter.close() 的契约是释放视频源/引擎等资源；GUI 这条路
             # 以前从不调用，只能等 GC
+            # GameAdapter.close() should release video sources and engines; the GUI used to never call
+            # it and just wait for the GC.
             try:
                 adapter.close()
             except Exception as exc:
@@ -922,6 +1059,7 @@ class GameReaderApp:
         self._last_opening = ""
 
         # 麻将：把这次识别喂给追踪器，累计出牌/副露事件
+        # mahjong: feed this recognition to the tracker to accumulate discard and meld events
         if game == "mahjong_soul" and state.ok and self._mahjong_tracker is not None:
             try:
                 events = self._mahjong_tracker.update(
@@ -934,7 +1072,7 @@ class GameReaderApp:
             except Exception as exc:
                 logger.debug("麻将追踪器更新失败: %s", exc)
 
-        # 先把局面画出来，分析结果稍后异步填进去
+        # 先把局面画出来，分析结果稍后异步填进去 / draw the position first, fill in analysis asynchronously later
         self._show_result(frame, state, quad, None)
         self._report(state, source, detect_ms, total_ms, None)
 
@@ -946,6 +1084,7 @@ class GameReaderApp:
                 f"定位 {detect_ms:.0f}）"
             )
         # 分析跑完要恢复成这句，所以先留一份「已完工」文案，别把"正在分析…"也带进去
+        # analysis must restore this text, so keep a "done" copy and leave out "analyzing…"
         pending_text = f"{done_text}，正在分析…" if state.ok else done_text
         self.status.configure(text=pending_text)
 
@@ -957,13 +1096,23 @@ class GameReaderApp:
 
         进线程之前先把要用的 Tk 变量读出来——Tk 变量只能在主线程访问。
         ``done_text`` 是分析结束后状态栏要恢复的文案（由调用方在主线程算好）。
+
+        Run analysis on a worker thread, then update the UI back on the main thread.
+
+        Read the Tk variables you need before entering the thread: Tk variables may only be
+        touched on the main thread. ``done_text`` is the status-bar text to restore when
+        analysis ends (the caller computes it on the main thread).
         """
         side = self.side_key()
         boss = self.boss_var.get()
         baseline = self._balatro_baseline
 
         def worker() -> None:
-            """后台线程：跑分析（可能调 Mortal/KataGo），结果排回主线程。"""
+            """后台线程：跑分析（可能调 Mortal/KataGo），结果排回主线程。
+
+            Worker thread: run analysis (may call Mortal/KataGo) and queue the result back to the
+            main thread.
+            """
             result = None
             try:
                 result = build_analysis(game, state, side, boss, baseline)
@@ -976,7 +1125,10 @@ class GameReaderApp:
         threading.Thread(target=worker, daemon=True).start()
 
     def _finish_analysis(self, state, analysis, frame, quad, done_text: str) -> None:
-        """分析跑完后的主线程收尾。"""
+        """分析跑完后的主线程收尾。
+
+        Main-thread wrap-up after analysis finishes.
+        """
         if analysis:
             self._last_hint = analysis.get("hint")
             self._last_opening = analysis.get("opening_text") or ""
@@ -1017,6 +1169,7 @@ class GameReaderApp:
             turn = "黑棋" if (black + white) % 2 == 0 else "白棋"
             box.insert("end", f"该{turn}走{'（你）' if turn == side else '（对手）'}\n\n")
         # 多帧融合的「不可靠格子」以前算完就丢，界面上看不到任何融合效果
+        # fusion's unreliable cells used to be dropped, so no fusion effect reached the UI
         if extra.get("fusion_frames"):
             unsure = extra.get("fusion_unsure") or []
             box.insert("end", t("ui.fusion_frames", n=extra["fusion_frames"]), "dim")
@@ -1055,6 +1208,7 @@ class GameReaderApp:
             from .skill.enhancement import ENHANCE_NAMES
 
             # 按槽位记的增强，同名牌按出现顺序各取各的，避免互相覆盖
+            # buffs are keyed by slot so duplicate cards keep their own, in order of appearance
             enh_queues: dict[str, list[str]] = defaultdict(list)
             for item in extra.get("hand_enhancements") or []:
                 enh_queues[item["card"]].append(item["enhance"])
@@ -1130,7 +1284,7 @@ class GameReaderApp:
                     )
         box.configure(state="disabled")
 
-    # ------------------------------------------------------------------ 显示
+    # ------------------------------------------------------------------ 显示 / display
     def _board_text(self, state) -> str:
         if not state.board:
             return ""
@@ -1171,7 +1325,10 @@ class GameReaderApp:
 
     @staticmethod
     def _cell_center(quad, rows: int, cols: int, r: int, c: int, width: int, height: int):
-        """把棋盘坐标换成画面像素（在四角之间做双线性插值）。"""
+        """把棋盘坐标换成画面像素（在四角之间做双线性插值）。
+
+        Map board coordinates to screen pixels (bilinear interpolation between the four corners).
+        """
         pts = quad_to_pixels(quad, width, height)
         u = c / (cols - 1) if cols > 1 else 0.5
         v = r / (rows - 1) if rows > 1 else 0.5
@@ -1199,7 +1356,7 @@ class GameReaderApp:
         except Exception:
             pass
 
-    # ------------------------------------------------------------------ 其它
+    # ------------------------------------------------------------------ 其它 / misc
     def _calibrate(self) -> None:
         """手动标定棋盘四角并写回配置。
 
@@ -1207,6 +1364,15 @@ class GameReaderApp:
         1. 配置读取失败过（``_config_trusted=False``）时**拒绝写回**——否则会把
            读不出来的原文件覆盖成只剩一个 quad，用户其它配置全丢；
         2. 取帧/标定全程包 try——失败时给出原因，而不是留一个没反应的按钮。
+
+        Manually calibrate the four board corners and write them back to the config.
+
+        Two hard rules:
+        1. If loading the config failed before (``_config_trusted=False``), refuse to write:
+           otherwise an unreadable config file gets overwritten with just a quad and every
+           other user setting is lost;
+        2. Wrap frame grab and calibration in try: report the reason on failure instead of
+           leaving a button that does nothing.
         """
         monitor = self.current_monitor()
         if monitor is None:
@@ -1237,7 +1403,7 @@ class GameReaderApp:
 
         game = self.current_game()
         if game in BOARD_SHAPES:
-            # 棋盘类：点四个角
+            # 棋盘类：点四个角 / board games: click the four corners
             try:
                 quad = pick_quad(frame)
             except Exception as exc:
@@ -1251,6 +1417,9 @@ class GameReaderApp:
             # 区域类（雀魂/炉石/小丑牌）：逐个框选手牌、牌河等区域。
             # 以前这里无脑调 pick_quad，区域类游戏根本填不出 areas，
             # 于是永远卡在「缺少区域配置」，而提示还让用户去点手动标定。
+            # Region games (Mahjong Soul / Hearthstone / Balatro): box the hand, river and other regions
+            # one by one. This used to call pick_quad blindly, so region games could never fill in
+            # "areas" and stayed stuck on "missing area config" while the hint still said to calibrate.
             areas = dict(self.config.get("areas") or {})
             for key in AREA_KEYS.get(game, ("hand",)):
                 try:
@@ -1259,7 +1428,7 @@ class GameReaderApp:
                     messagebox.showerror("标定失败", f"标定窗口出错：{exc}")
                     return
                 if picked is None:
-                    # 用户取消了这个区域，保留原值继续问下一个
+                    # 用户取消了这个区域，保留原值继续问下一个 / user cancelled this region; keep the old value and ask for the next one
                     continue
                 areas[key] = picked
             if not areas:
@@ -1301,6 +1470,14 @@ class GameReaderApp:
         目录，从快捷方式启动时又可能是别处，写到哪里完全不可预期。
         ``cv2.imwrite`` 会失败并返回 False（只读目录、路径非法），必须检查，
         否则会给用户一个假的「已保存」。
+
+        Save the current frame plus the calibration quad as a PNG, for debugging or as evidence.
+
+        Paths are anchored to the program directory, not the current working directory:
+        double-clicking the exe makes the CWD the exe folder, while a shortcut may start it
+        elsewhere, so the output location would be unpredictable. ``cv2.imwrite`` fails and
+        returns False (read-only directory, bad path) and that must be checked, or the user
+        gets a false "saved".
         """
         if self._last_frame is None:
             messagebox.showinfo("提示", "先识别一次再保存")
@@ -1315,7 +1492,7 @@ class GameReaderApp:
             messagebox.showerror("保存失败", f"无法创建目录 {out_dir}：{exc}")
             return
 
-        # 精确到毫秒，避免同一秒连点两次互相覆盖
+        # 精确到毫秒，避免同一秒连点两次互相覆盖 / keep milliseconds so two clicks in the same second do not overwrite each other
         path = out_dir / f"snapshot_{datetime.now():%Y%m%d_%H%M%S_%f}.png"
         canvas = self._last_frame.copy()
         if self._last_quad is not None:
@@ -1346,6 +1523,12 @@ class GameReaderApp:
 
         ``_GO_ENGINE`` 是模块级缓存的 KataGo（子进程或 TCP 连接 + 读线程），
         不关就会在程序退出后继续驻留，反复开关界面会累积多个进程。
+
+        Release background resources when the window closes.
+
+        ``_GO_ENGINE`` is a module-level KataGo cache (child process or TCP connection plus a
+        reader thread); left alone it keeps running after the program exits, and opening and
+        closing the UI piles up processes.
         """
         self._stop_auto()
         try:
@@ -1358,16 +1541,22 @@ class GameReaderApp:
 
 
 def _shrink_quad(quad, ratio: float) -> list[list[float]]:
-    """围绕中心缩放四边形，用来把「线框」变成「格心包络」。"""
+    """围绕中心缩放四边形，用来把「线框」变成「格心包络」。
+
+    Scale a quad about its center; turns a border outline into a per-cell envelope.
+    """
     pts = np.asarray(quad, dtype=np.float32).reshape(4, 2)
     center = pts.mean(axis=0)
     return (center + (pts - center) * ratio).tolist()
 
 
 def main() -> int:
-    """启动界面：开 DPI 感知 → 建窗口 → 进主循环。"""
+    """启动界面：开 DPI 感知 → 建窗口 → 进主循环。
+
+    Start the UI: enable DPI awareness -> build the window -> enter the main loop.
+    """
     enable_dpi_awareness()
-    import gameread.games  # noqa: F401  注册适配器
+    import gameread.games  # noqa: F401  注册适配器 / register adapters
 
     root = tk.Tk()
     try:

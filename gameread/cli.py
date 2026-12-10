@@ -1,4 +1,7 @@
-"""命令行入口。"""
+"""命令行入口。
+
+Command-line entry point.
+"""
 
 from __future__ import annotations
 
@@ -37,14 +40,17 @@ def _parse_region(text: str) -> tuple[int, int, int, int]:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    """构造命令行参数解析器（供 ``--help`` 和实际解析共用）。"""
+    """构造命令行参数解析器（供 ``--help`` 和实际解析共用）。
+
+    Build the argument parser (shared by ``--help`` and real parsing).
+    """
     p = argparse.ArgumentParser(
         prog="gameread",
         description="纯图像读取游戏画面（不碰内存），支持实时窗口 / 视频 / 图片序列并生成解说",
     )
     p.add_argument("--game", help="适配器名：xiangqi / chess / go / mahjong_soul / hearthstone")
 
-    # 输入源
+    # 输入源 / Input sources
     p.add_argument("--window", help="窗口标题关键字，自动跟随该窗口客户区")
     p.add_argument("--region", type=_parse_region, help="屏幕区域 left,top,width,height")
     p.add_argument("--image", help="单张图片")
@@ -54,7 +60,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--max-frames", type=int, help="最多处理多少帧")
     p.add_argument("--backend", default="auto", choices=["auto", "dxcam", "mss", "pillow", "file"])
 
-    # 解说
+    # 解说 / Commentary
     p.add_argument("--commentary", action="store_true", help="输出中文解说")
     p.add_argument("--engine", help="UCI 引擎路径，如 pikafish.exe / stockfish.exe")
     p.add_argument("--engine-depth", type=int, default=12)
@@ -62,7 +68,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--llm-model", default="qwen2.5:7b")
     p.add_argument("--stable", type=int, help="去抖帧数（默认窗口 2，视频/图片 1）")
 
-    # 输出
+    # 输出 / Output
     p.add_argument("--timeline", action="store_true", help="结束时输出事件时间线 JSON")
     p.add_argument("--config", help="配置文件路径，或 configs 下的文件名")
     p.add_argument("--save", help="把最后一帧的标注结果保存为图片")
@@ -70,13 +76,13 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--list-windows", action="store_true", help="列出当前可见窗口标题")
     p.add_argument("--list-games", action="store_true", help="列出可用适配器")
 
-    # 实时模式
+    # 实时模式 / Live mode
     p.add_argument("--once", action="store_true", help="只读一次（默认）")
     p.add_argument("--loop", action="store_true", help="持续读取")
     p.add_argument("--fps", type=float, default=2.0, help="实时模式的目标帧率")
     p.add_argument("--show", action="store_true", help="实时预览窗口，按 q 退出")
 
-    # 诊断
+    # 诊断 / Diagnostics
     p.add_argument(
         "-v", "--verbose", action="count", default=0,
         help="输出调试日志（-v 详细，-vv 更详细）",
@@ -90,7 +96,10 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def _setup_logging(verbose: int, log_file: str | None) -> None:
-    """按 -v 的个数选日志级别；不加 -v 时只在 WARNING 及以上输出。"""
+    """按 -v 的个数选日志级别；不加 -v 时只在 WARNING 及以上输出。
+
+    Pick the log level from the number of -v flags; without -v only WARNING and above.
+    """
     level = logging.WARNING
     if verbose >= 2:
         level = logging.DEBUG
@@ -100,10 +109,13 @@ def _setup_logging(verbose: int, log_file: str | None) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """命令行入口：解析参数 → 打开输入源 → 识别 → 输出 JSON/图/解说。"""
+    """命令行入口：解析参数 → 打开输入源 → 识别 → 输出 JSON/图/解说。
+
+    CLI entry: parse args -> open source -> recognize -> emit JSON / image / commentary.
+    """
     _fix_stdout()
     enable_dpi_awareness()
-    import gameread.games  # noqa: F401  触发适配器注册
+    import gameread.games  # noqa: F401  触发适配器注册 / trigger adapter registration
 
     args = build_parser().parse_args(argv)
     _setup_logging(args.verbose, args.log_file)
@@ -133,7 +145,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.region:
         cfg["region"] = list(args.region)
 
-    # --check-config：只体检配置，不真的去截图
+    # --check-config：只体检配置，不真的去截图 / only validate the config, do not grab frames
     if args.check_config:
         from .config_schema import format_errors, validate_config
 
@@ -151,9 +163,11 @@ def main(argv: list[str] | None = None) -> int:
         print(str(exc), file=sys.stderr)
         return 2
     # 配置可疑时不阻止运行（adapter 已经用 WARNING 写进日志了），
+    # A suspicious config must not block startup (the adapter already logged a WARNING),
     # 先提示一句，免得用户以为警告是针对别的游戏。
+    # so print one hint first, or users may think the warning is about another game.
 
-    # 输入源
+    # 输入源 / Input source
     try:
         source = open_source(
             window=cfg.get("window"),
@@ -170,7 +184,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"输入源初始化失败: {exc}", file=sys.stderr)
         return 3
 
-    # 解说器
+    # 解说器 / Commentator
     coach: Coach | None = None
     if args.commentary:
         llm = None
@@ -186,6 +200,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"⚠ 引擎不可用，降级为规则解说：{coach.engine_error}", file=sys.stderr)
 
     # 去抖帧数：视频/图片序列每帧往往只出现一次，窗口画面则要连续稳定几帧
+    # Debounce frames: video/image frames usually appear once, a window needs several stable frames
     if args.stable is not None:
         stable = args.stable
     elif isinstance(source, (VideoSource, ImageDirSource, StaticSource)):
@@ -207,7 +222,7 @@ def main(argv: list[str] | None = None) -> int:
             coach.close()
 
 
-# ------------------------------------------------------------------ 分析模式
+# ------------------------------------------------------------------ 分析模式 / Analysis mode
 def _analyze(game, source, timeline: Timeline, coach: Coach | None, args) -> int:
     import cv2
 
@@ -239,6 +254,7 @@ def _analyze(game, source, timeline: Timeline, coach: Coach | None, args) -> int
                 print()
 
     # 收尾：给出「当前局面」的整体解读（单图模式下这就是唯一输出）
+    # Wrap up with an overall read of the current position (the only output in single-image mode)
     if coach is not None and last_state is not None and last_state.ok:
         final = coach.analyze(last_state, None)
         print("\n=== 当前局面 ===")
@@ -270,12 +286,12 @@ def _analyze(game, source, timeline: Timeline, coach: Coach | None, args) -> int
     return 0
 
 
-# ------------------------------------------------------------------ 实时模式
+# ------------------------------------------------------------------ 实时模式 / Live mode
 def _live(game, source, timeline: Timeline, args) -> int:
     import cv2
 
     if not isinstance(source, WindowSource):
-        # 单图：读一次
+        # 单图：读一次 / Single image: read once
         for packet in source:
             state = game.read(packet.image)
             print(json.dumps(state.to_dict(), ensure_ascii=False, indent=2))
@@ -297,7 +313,9 @@ def _live(game, source, timeline: Timeline, args) -> int:
             if cv2.waitKey(1) & 0xFF == ord("q"):
                 break
         # --once 以前解析了却从没用过，行为全靠 not args.loop 决定；
+        # --once used to be parsed but ignored; behavior came entirely from not args.loop;
         # 现在让它真的有约束力：只要没显式 --loop，就只读一帧退出。
+        # now it is binding: without an explicit --loop, read one frame and exit.
         if args.once or not args.loop:
             break
         time.sleep(0.005)

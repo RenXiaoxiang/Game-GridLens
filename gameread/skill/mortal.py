@@ -25,7 +25,10 @@ from pathlib import Path
 
 
 class MortalError(RuntimeError):
-    """Mortal 启动失败、超时、或进程意外退出。"""
+    """Mortal 启动失败、超时、或进程意外退出。
+
+    Raised when Mortal fails to start, times out, or exits unexpectedly.
+    """
 
 
 class MortalClient:
@@ -33,6 +36,11 @@ class MortalClient:
 
     Mortal 是「有状态」的：要先喂完整牌局历史，再问当前该打什么。
     所以每次预测都重放一遍事件流，保证它的内部状态和我们看到的一致。
+
+    Talk to the Mortal process and score every candidate discard.
+    
+    Mortal is stateful: it needs the full game history before it can answer.
+    So each prediction replays the event stream to keep its internal state in sync.
     """
 
     def __init__(
@@ -45,11 +53,16 @@ class MortalClient:
 
         ``command`` 可以是 PATH 里的命令名、带空格的命令串（``python -m mortal``）
         或可执行文件的完整路径。
+
+        Start the Mortal subprocess and attach a reader thread.
+        
+        ``command`` may be a command on PATH, a command line with spaces
+        (``python -m mortal``), or a full path to an executable.
         """
         if isinstance(command, Path):
             args = [str(command)]
         elif isinstance(command, str):
-            # 允许带空格，比如 "python -m mortal"
+            # 允许带空格，比如 "python -m mortal" / spaces allowed, e.g. "python -m mortal"
             args = shlex.split(command, posix=False)
         else:
             args = list(command)
@@ -78,7 +91,7 @@ class MortalClient:
         )
         threading.Thread(target=self._read_loop, daemon=True).start()
 
-    # ------------------------------------------------------------------ 通信
+    # ------------------------------------------------------------------ 通信 / communication
     def _read_loop(self) -> None:
         assert self._proc.stdout is not None
         for line in self._proc.stdout:
@@ -108,7 +121,7 @@ class MortalClient:
             return None
         return data if isinstance(data, dict) else None
 
-    # ------------------------------------------------------------------ 调用
+    # ------------------------------------------------------------------ 调用 / public API
     def predict(self, events: list[dict]) -> dict | None:
         """喂一整局事件流，返回 Mortal 对当前局的预测。
 
@@ -117,12 +130,14 @@ class MortalClient:
             {"action": "dahai", "pai": "3m", "prob": 0.42, "raw": {...}}
 
         Mortal 不可用或超时返回 ``None``。
+
+        Feed one game's event stream and return Mortal's prediction for it.
         """
         try:
             for event in events:
                 self._write(event)
 
-            # Mortal 每次决策输出一条；取最后一条有效预测
+            # Mortal 每次决策输出一条；取最后一条有效预测 / Mortal emits one line per decision; keep the last valid prediction
             best: dict | None = None
             for _ in range(6):
                 data = self._read_one()
@@ -141,7 +156,10 @@ class MortalClient:
 
     @staticmethod
     def _normalize(data: dict) -> dict:
-        """把 Mortal 的输出整理成统一结构，兼容几种常见格式。"""
+        """把 Mortal 的输出整理成统一结构，兼容几种常见格式。
+
+        Normalize Mortal's output into one shape, tolerating several common formats.
+        """
         meta = data.get("meta") or {}
         pai = data.get("pai") or meta.get("pai") or ""
         prob = None
@@ -157,7 +175,10 @@ class MortalClient:
         }
 
     def close(self) -> None:
-        """结束 Mortal 进程。"""
+        """结束 Mortal 进程。
+
+        Stop the Mortal process.
+        """
         try:
             if self._proc.poll() is None:
                 if self._proc.stdin:
@@ -167,16 +188,27 @@ class MortalClient:
             self._proc.kill()
 
     def __enter__(self) -> "MortalClient":
-        """支持 with 语句，退出时结束 Mortal 进程。"""
+        """支持 with 语句，退出时结束 Mortal 进程。
+
+        Support the with statement; the process is stopped on exit.
+        """
         return self
 
     def __exit__(self, *exc) -> None:
-        """with 块结束时关闭 Mortal。"""
+        """with 块结束时关闭 Mortal。
+
+        Close Mortal when the with block ends.
+        """
         self.close()
 
 
 def available(command: str | Path) -> bool:
-    """快速检查 Mortal 是否可用（不启动进程）。"""
+    """快速检查 Mortal 是否可用（不启动进程）。
+
+    Quick check whether Mortal is available (does not start the process).
+
+    Quick check whether Mortal is available (does not start the process).
+    """
     text = str(command)
     if Path(text).exists():
         return True

@@ -50,6 +50,7 @@ def test_deep_merge() -> None:
     )
     check("深合并: 不修改入参", base["nested"] == {"x": 1, "y": 2} and base["lst"] == [1, 2])
     # 改合并结果不能反过来影响 base —— 这里最容易漏掉深拷贝
+    # mutating the merged result must not affect base — the easiest place to miss a deep copy
     merged["nested"]["x"] = 999
     check("深合并: 结果与 base 不共享引用", base["nested"]["x"] == 1)
 
@@ -90,7 +91,7 @@ def test_validate_raw() -> None:
     )
 
 
-# ------------------------------------------------------------------- 真实配置
+# ------------------------------------------------------------------- 真实配置 / real configs
 def test_shipped_configs() -> None:
     names = ["gomoku", "go", "xiangqi", "chess", "mahjong_soul", "hearthstone", "balatro"]
     for name in names:
@@ -133,7 +134,7 @@ def test_bad_config() -> None:
     check("坏配置: 拦下区域坐标越界", not ok and "areas.hand.y" in joined, joined)
     check("坏配置: 拦下区域尺寸为 0", "areas.hand.w" in joined, joined)
 
-    # detect 块（自动定位参数）
+    # detect 块（自动定位参数） / detect block (auto board-detection tuning)
     ok, errors = validate_config({"detect": {"zooms": [1.0, 9.0], "max_candidates": 0}}, "go")
     joined = " ".join(errors)
     check("坏配置: 拦下 detect.zooms 过大", not ok and "detect.zooms" in joined, joined)
@@ -218,7 +219,7 @@ def test_sampling() -> None:
         want = naive(reader, xs, ys)
         check(f"采样: {label} 与逐格裁剪一致", np.array_equal(got, want), str(got.shape))
 
-    # 异常比率：整块算 Lab 与逐格算必须一致
+    # 异常比率：整块算 Lab 与逐格算必须一致 / anomaly ratio: whole-block Lab and per-cell Lab must agree
     reader = GridBoardReader(10, 9, sample="intersection", out_size=(512, 512))
     xs, ys = reader._grid(0.0)
     patches, _pw, _ph = reader._sample(warped, xs, ys)

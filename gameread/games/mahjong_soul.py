@@ -10,11 +10,23 @@
 
 牌面标签约定（模板文件名就是标签）::
 
-    1m..9m  一万..九万
-    1p..9p  一筒..九筒
-    1s..9s  一索..九索
-    1z..7z  东南西北白发中
-    0m 0p 0s  赤宝牌
+    1m..9m  一万..九万   characters
+    1p..9p  一筒..九筒   dots
+    1s..9s  一索..九索   bamboo
+    1z..7z  东南西北白发中   east/south/west/north/white/green/red
+    0m 0p 0s  赤宝牌   red fives
+
+Mahjong Soul: hand, river, melds, and dora indicators.
+
+How it reads
+------------
+1. Tiles are a fixed set of 34 designs (+ red fives), a closed-set classification, so
+   template matching is used instead of OCR — OCR reads a 1-pin as "1".
+2. The hand sits centered at the bottom; column variance first finds the occupied
+   horizontal span, which is then split into N tiles.
+3. The river is a 6-column x 3-row grid.
+4. Without templates it still outputs the structure and per-tile fingerprints, so
+   templates can be added later.
 """
 
 from __future__ import annotations
@@ -28,6 +40,8 @@ from ..schema import Detection, GameState
 
 DEFAULT_AREAS = {
     # 以下都是相对窗口的归一化坐标，换分辨率不用改；对不上就跑 calibrate
+    # All coordinates are relative to the window, so resolution changes need no edit;
+    # run calibrate if they do not line up.
     "hand": {"x": 0.22, "y": 0.855, "w": 0.56, "h": 0.115},
     "river": {"x": 0.30, "y": 0.44, "w": 0.40, "h": 0.20},
     "melds": {"x": 0.68, "y": 0.795, "w": 0.30, "h": 0.10},
@@ -35,9 +49,12 @@ DEFAULT_AREAS = {
 }
 
 
-#: 各家牌河相对「自己的视角」要旋转多少度。
+#: 各家牌河相对「自己的视角」要旋转多少度。 / per-player rotation
 #: 侧家（左右）的牌河在画面里是竖着排的，先旋正再用同一套行列网格切，
 #: 逻辑就只用写一遍。可通过 ``areas.river_left.rotate`` 之类逐块覆盖。
+#: Degrees each player's river must rotate to reach a self-view orientation.
+#: Side rivers run vertically on screen; rotating them upright first lets one grid
+#: implementation serve all four. Override per area via ``areas.river_left.rotate``.
 RIVER_ROTATE = {"self": 0, "right": -90, "top": 180, "left": 90}
 
 
@@ -47,6 +64,10 @@ class MahjongSoulAdapter(GameAdapter):
 
     读四块：底部手牌（13/14 张）、四家牌河、右下副露、顶部宝牌指示牌。
     牌是 34 种固定图案的闭集，用模板匹配而不是 OCR（OCR 会把「一筒」认成「1」）。
+
+    Mahjong Soul. Reads four areas: the bottom hand (13/14 tiles), all four rivers, the
+    bottom-right melds, and the top dora indicators. The 34 fixed tile designs form a
+    closed set, so template matching beats OCR (which reads a 1-pin as "1").
     """
 
     default_config = {
@@ -62,12 +83,15 @@ class MahjongSoulAdapter(GameAdapter):
     }
 
     def __init__(self, config=None):
-        """建模板库；``auto_slots`` 之类的历史键已移除。"""
+        """建模板库；``auto_slots`` 之类的历史键已移除。
+
+        Build the template bank; legacy keys such as ``auto_slots`` are gone.
+        """
         super().__init__(config)
         bank = vision.TemplateBank(self.template_dir, size=(64, 96))
         self.bank = bank if bank.ready else None
 
-    # ------------------------------------------------------------------ 工具
+    # ------------------------------------------------------------------ 工具 / helpers
     def _fingerprint(self, patch: np.ndarray) -> list[float]:
         n = int(self.config["fingerprint_size"])
         small = vision.resize(vision.to_gray(patch), (n, n)).astype(np.float32)
@@ -88,6 +112,12 @@ class MahjongSoulAdapter(GameAdapter):
 
         用水平方向梯度而不是方差：牌与牌、牌与背景的交界处有强竖直边缘，
         牌面本身可能是一整块纯色，方差法会漏判。
+
+        Find the horizontal span that actually holds tiles.
+
+        Horizontal gradients beat variance here: tile/tile and tile/background borders
+        are strong vertical edges, while a tile face may be one flat color that
+        variance misses.
         """
         if region.size == 0:
             return 0, 0
@@ -110,10 +140,20 @@ class MahjongSoulAdapter(GameAdapter):
 
         默认直接用区域整宽等分——标定时把手牌框紧就行，比自动检测稳。
         如果区域里手牌两侧留白较多，打开 ``tight_crop`` 用梯度找内容范围。
+
+        Split a hand strip into n tiles, returning (patch, full-frame box).
+
+        By default the whole region width is divided evenly — crop the hand tightly
+        during calibration and this is steadier than auto-detection. If there is much
+        padding on both sides, enable ``tight_crop`` to find the content span from
+        gradients.
         """
         if n <= 0:
             # 配置里 hand_slots=0 之类会让下面的 span/n 直接 ZeroDivisionError；
             # 按基类约定，配置问题不该抛异常，返回空列表让上层报「没读到牌」
+            # hand_slots=0 would make span/n below raise ZeroDivisionError; per the
+            # base-class contract, config problems must not raise, so return an empty
+            # list and let the caller report that nothing was read.
             return []
         if self.config.get("tight_crop"):
             x0, x1 = self._content_span(region)
@@ -135,11 +175,15 @@ class MahjongSoulAdapter(GameAdapter):
         return out
 
     def _tile_count(self, width: int, height: int) -> int:
-        """按牌的宽高比估一块区域里有几张横排的牌（至少 1 张）。"""
+        """按牌的宽高比估一块区域里有几张横排的牌（至少 1 张）。
+
+        Estimate how many tiles in a row fit in a region from the tile aspect ratio
+        (at least 1).
+        """
         aspect = float(self.config.get("tile_aspect") or 0.63)
         if width <= 0 or height <= 0:
             return 1
-        tile_w = height * aspect  # 竖放的牌：宽 ≈ 高 × 宽高比
+        tile_w = height * aspect  # 竖放的牌：宽 ≈ 高 × 宽高比 / upright tile: width = height x aspect
         if tile_w <= 1:
             return 1
         return max(1, min(8, int(round(width / tile_w))))
@@ -152,6 +196,15 @@ class MahjongSoulAdapter(GameAdapter):
         都不可信。
 
         每块区域可以自带 ``rows`` / ``cols`` / ``rotate`` 覆盖默认值。
+
+        Read one river, returning tiles left-to-right then top-to-bottom (discard order).
+
+        The left and right rivers run vertically on screen: rotate the region upright
+        first, then cut it with the same row/column grid. The old code used one
+        horizontal 3x6 grid for all four players, so side rivers were cut into
+        fragments with unreliable labels and counts.
+
+        Each area may override the defaults with ``rows`` / ``cols`` / ``rotate``.
         """
         box = region_px(area, frame.shape[1], frame.shape[0])
         if not box:
@@ -196,20 +249,25 @@ class MahjongSoulAdapter(GameAdapter):
                     tiles.append(label)
         return tiles
 
-    # ------------------------------------------------------------------ 主流程
+    # ------------------------------------------------------------------ 主流程 / main flow
     def read(self, frame: np.ndarray) -> GameState:
-        """读一帧：手牌、四家牌河、副露、宝牌指示牌。"""
+        """读一帧：手牌、四家牌河、副露、宝牌指示牌。
+
+        Read one frame: hand, all four rivers, melds, and dora indicators.
+        """
         state = self._state(frame)
         h, w = frame.shape[:2]
         areas = self.config["areas"]
         # hand 必需；river 只在「四家分区域一个都没配」时才要求总区域
+        # hand is required; river is only required when none of the four per-player
+        # areas is configured.
         if not areas.get("hand"):
             return state.fail("配置缺少区域: ['hand']")
         has_any_river = any(areas.get(f"river_{who}") for who in ("self", "right", "top", "left"))
         if not has_any_river and not areas.get("river"):
             return state.fail("配置缺少区域: ['river']（或分别配 river_self/right/top/left）")
 
-        # ---- 手牌
+        # ---- 手牌 / hand
         hand_box = region_px(areas["hand"], w, h)
         hand_region = vision.crop(frame, hand_box)
         n_hand = int(self.config["hand_slots"])
@@ -230,7 +288,7 @@ class MahjongSoulAdapter(GameAdapter):
                 )
             )
 
-        # ---- 四家牌河（按打出顺序）
+        # ---- 四家牌河（按打出顺序） / four rivers, in discard order
         rivers: dict[str, list[str]] = {}
         for who in ("self", "right", "top", "left"):
             area = areas.get(f"river_{who}")
@@ -239,7 +297,7 @@ class MahjongSoulAdapter(GameAdapter):
         if not rivers and areas.get("river"):
             rivers["self"] = self._read_river(frame, areas["river"], "self")
 
-        # ---- 副露：用轮廓找牌，按 x 排序
+        # ---- 副露：用轮廓找牌，按 x 排序 / melds: find tiles by contour, sort by x
         melds: list[str] = []
         melds_box = region_px(areas.get("melds"), w, h)
         if melds_box:
@@ -259,12 +317,15 @@ class MahjongSoulAdapter(GameAdapter):
                     )
                 )
 
-        # ---- 宝牌指示牌
+        # ---- 宝牌指示牌 / dora indicators
         dora: list[str] = []
         dora_box = region_px(areas.get("dora"), w, h)
         if dora_box:
             # 宝牌指示区一般有 1~5 张牌，以前把整块当一张牌去匹配，几乎必错。
             # 用一张牌的宽高比估出张数，再等分逐张识别。
+            # The dora area usually holds 1-5 tiles; the old code matched the whole
+            # block as one tile, which almost always failed. Estimate the count from one
+            # tile's aspect ratio, then split and identify each tile.
             count = self._tile_count(dora_box[2], dora_box[3])
             dora_region = vision.crop(frame, dora_box)
             for i, (patch, box) in enumerate(
@@ -306,7 +367,11 @@ class MahjongSoulAdapter(GameAdapter):
         return state
 
     def _estimate_slots(self, region: np.ndarray) -> int | None:
-        """按区域整宽和牌宽高比反推手牌张数，用来核对 hand_slots 配置。"""
+        """按区域整宽和牌宽高比反推手牌张数，用来核对 hand_slots 配置。
+
+        Infer the hand size from the region width and tile aspect ratio, to cross-check
+        the hand_slots config.
+        """
         if region.size == 0:
             return None
         span = region.shape[1]

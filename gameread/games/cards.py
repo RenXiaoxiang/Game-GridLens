@@ -16,6 +16,29 @@
 
 已知局限：整排都满、且各张牌对比度差异很大时，「对比度最低的那张」可能被相对
 阈值判成空。要根治得有一张「空槽」参考图，不在当前数据范围内。
+
+Shared logic for card-game UIs: region background estimation and slot occupancy.
+
+Hearthstone, Mahjong Soul, and Balatro all lay cards in a row of fixed slots, and
+deciding whether a slot is occupied works the same way everywhere, so it lives here to
+avoid three diverging copies.
+
+Why the score uses horizontal differences (a trap worth recording)
+------------------------------------------------------------------
+Occupancy uses only horizontal difference energy, ``np.diff(gray, axis=1)`` — vertical
+edges, i.e. the boundary between two adjacent cards. Reasons:
+
+- With only ``axis=0`` (vertical differences, measuring top/bottom borders), a region
+  cropped tight to the card tops and bottoms scores zero everywhere and every slot is
+  judged empty;
+- Color is unreliable: the background can only be estimated from the top rows, and when
+  cards fill the height those rows are card pixels, so the background comes out too
+  bright and empty slots end up farther from it than occupied ones. Color difference is
+  therefore excluded from the score.
+
+Known limitation: when a row is fully packed and the cards differ a lot in contrast, the
+lowest-contrast card may fall below the relative threshold and be judged empty. Fixing
+that properly needs an empty-slot reference image, which the current data lacks.
 """
 
 
@@ -26,15 +49,21 @@ import numpy as np
 from .. import vision
 
 #: 分数绝对下限。整排分数几乎一致时用它区分「全空」和「全满」。
+#: Absolute score floor: separates "all empty" from "all full" when scores are equal.
 _MIN_SCORE = 0.6
 
 #: 绝对下限与相对阈值取小，避免「有牌但对比度低」的那格被相对阈值扔掉
+#: Take the smaller of the absolute floor and the relative cut, so a real but
+#: low-contrast card is not dropped by the relative threshold.
 _RELATIVE_RATIO = 0.35
 _ABSOLUTE_RATIO = 0.5
 
 
 def _vertical_edge_energy(gray: np.ndarray) -> float:
-    """竖直边的强度（沿 x 求差分）。卡牌之间的分界就是这种边。"""
+    """竖直边的强度（沿 x 求差分）。卡牌之间的分界就是这种边。
+
+    Vertical edge strength (differences along x): card boundaries look like this.
+    """
     if gray.shape[1] <= 1:
         return 0.0
     return float(np.abs(np.diff(gray, axis=1)).mean())
@@ -50,6 +79,14 @@ def _threshold(scores: list[float]) -> float:
     - 分数几乎一样（``hi - lo`` 趋近 0）：说明整排状态一致，只能靠绝对值
       判断——全空时分数接近 0，全满时明显大于 0。旧实现在这里直接返回
       ``hi + 1.0``，导致「满手牌」必然全判空。
+
+    Pick the "has card / empty" cut from this row's scores.
+
+    Two cases: when the scores are spread out, use the 35% point of the range, capped
+    by half the top score so a real but low-contrast card is not dropped; when they are
+    nearly identical (``hi - lo`` close to 0) the row is uniform and only absolute
+    values work — near 0 means all empty, clearly above 0 means all full. The old code
+    returned ``hi + 1.0`` here, so a full hand was always judged empty.
     """
     if not scores:
         return float("inf")
@@ -69,6 +106,10 @@ def occupied_flags(
     """返回 (每个槽位是否有牌, 占用分数)。
 
     ``threshold`` 传了就按固定值比较，否则按当前这一排的分数自适应。
+
+    Return (occupied flag per slot, occupancy score).
+
+    If ``threshold`` is given, compare against it; otherwise adapt to this row's scores.
     """
     if region is None or region.size == 0 or slots <= 0:
         return [], []

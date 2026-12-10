@@ -1,6 +1,9 @@
 """验证 8 种增强牌的识别。
 
 做法：按各增强的典型色调造牌，看分类器能不能分对。
+
+Verify recognition of the 8 enhancement types. Cards are generated from each
+enhancement's typical hue to see whether the classifier gets them right.
 """
 
 import sys
@@ -15,7 +18,7 @@ sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 from gameread.skill import enhancement as enh  # noqa: E402
 
-# (期望 id, HSV)
+# (期望 id, HSV) / (expected id, HSV)
 CASES = [
     ("gold", (30, 200, 220)),
     ("lucky", (70, 150, 180)),
@@ -26,7 +29,7 @@ CASES = [
     ("stone", (0, 20, 70)),
 ]
 
-# 普通白牌：中高亮、低饱和，不属于任何增强
+# 普通白牌：中高亮、低饱和，不属于任何增强 / plain white card: mid-high brightness, low saturation — no enhancement
 NORMAL = (0, 6, 222)
 
 
@@ -51,7 +54,7 @@ def main() -> int:
     normal_ok = normal["id"] is None
     print(f"[{'PASS' if normal_ok else 'FAIL'}] 普通牌 HSV{NORMAL} -> {normal['id']}")
 
-    # 加成计算
+    # 加成计算 / bonus calculation
     aug = enh.augment_scores(
         ["AS", "KH", "2C"],
         {"AS": "bonus", "KH": "mult", "2C": "steel"},

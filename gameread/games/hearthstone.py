@@ -10,6 +10,22 @@
 
 卡牌模板需要自己截：把每张卡单独截成 png 放进 templates/hearthstone/，
 文件名就是标签（例如 ``CS2_029.png`` 或中文卡名）。
+
+Hearthstone: hand, board minions, both heroes' health, and mana crystals.
+
+The hard part is the ever-moving UI: the hand is an arc of rotated cards and minions
+animate when they attack or are summoned. So the strategy is "structure first, content
+second":
+
+1. the hand has 10 fixed slots; per-slot occupancy is far steadier than finding rotated
+   rectangles;
+2. the board has 7 fixed slots;
+3. occupied slots are matched against templates to name the card;
+4. pure numbers (health, cost) go through OCR (optional pytesseract) and come back as
+   None when it is not installed.
+
+Templates must be cut by hand: one png per card in templates/hearthstone/, with the
+file name as the label (e.g. ``CS2_029.png`` or a Chinese card name).
 """
 
 from __future__ import annotations
@@ -31,6 +47,8 @@ DEFAULT_AREAS = {
     "mana": {"x": 0.40, "y": 0.885, "w": 0.20, "h": 0.05},
     # 原来这里还有个 "enemy_mana"，但 read() 从来没读过它 —— 删掉，
     # 免得用户以为配了就能读到敌方法力。
+    # "enemy_mana" used to live here, but read() never touched it — removed so users do
+    # not assume that configuring it reads the enemy's mana.
 }
 
 HAND_SLOTS = 10
@@ -43,6 +61,10 @@ class HearthstoneAdapter(GameAdapter):
 
     手牌和场面都按固定槽位等分（手牌 10 格、场面 7 格），用边缘能量判断有没有牌，
     再对占用的格子做模板匹配认卡。血量/费用是数字，走可选 OCR。
+
+    Hearthstone. Hand and board are split into fixed slots (10 and 7); edge energy
+    decides occupancy, then templates name the card. Health/cost are numbers and use
+    optional OCR.
     """
 
     default_config = {
@@ -56,7 +78,11 @@ class HearthstoneAdapter(GameAdapter):
     }
 
     def __init__(self, config=None):
-        """建模板库并尝试加载可选 OCR 依赖（没装就用不到血量/法力）。"""
+        """建模板库并尝试加载可选 OCR 依赖（没装就用不到血量/法力）。
+
+        Build the template bank and try to import the optional OCR dependency; without
+        it health and mana are unavailable.
+        """
         super().__init__(config)
         bank = vision.TemplateBank(self.template_dir, size=(64, 88))
         self.bank = bank if bank.ready else None
@@ -69,7 +95,7 @@ class HearthstoneAdapter(GameAdapter):
             except Exception:
                 self._ocr = None
 
-    # ------------------------------------------------------------------ 工具
+    # ------------------------------------------------------------------ 工具 / helpers
     def _occupied_flags(self, region: np.ndarray, slots: int) -> tuple[list[bool], list[float]]:
         return cards.occupied_flags(
             region, slots, self.config.get("occupied_threshold")
@@ -95,23 +121,31 @@ class HearthstoneAdapter(GameAdapter):
         except Exception:
             return None
         # 只取**第一段连续数字**。以前是把区域里所有数字拼成一个整数：
-        # 英雄区同时显示攻击力和血量时 "30" + "5" 会变成 305，法力区的刻度
+        # 英雄区同时显示攻击力和血量时 "30" + "5" 会变成 305，法力区的刻度 / e.g. 30 + 5 becomes 305
         # 也会被算进去，得到一个不可能的数值而且不报错。
+        # Take only the **first run of digits**. The old code concatenated every digit
+        # in the region: a hero panel showing attack and health together turned
+        # "30" + "5" into 305, mana ticks were counted too, and the impossible value
+        # was returned with no error.
         match = re.search(r"\d+", text)
         if not match:
             return None
         value = int(match.group())
         # 再按游戏常识夹一下：炉石血/攻/法力都在 0~99
+        # Clamp to game knowledge: Hearthstone health/attack/mana all sit in 0..99.
         return value if 0 <= value <= 99 else None
 
-    # ------------------------------------------------------------------ 主流程
+    # ------------------------------------------------------------------ 主流程 / main flow
     def read(self, frame: np.ndarray) -> GameState:
-        """读一帧：手牌、场面随从、双方血量、法力水晶。"""
+        """读一帧：手牌、场面随从、双方血量、法力水晶。
+
+        Read one frame: hand, board minions, both heroes' health, and mana crystals.
+        """
         state = self._state(frame)
         h, w = frame.shape[:2]
         areas = self.config["areas"]
 
-        # ---- 手牌
+        # ---- 手牌 / hand
         hand_area = region_px(areas.get("hand"), w, h)
         hand: list[str] = []
         if hand_area:
@@ -140,7 +174,7 @@ class HearthstoneAdapter(GameAdapter):
                     )
                 )
 
-        # ---- 场面随从
+        # ---- 场面随从 / board minions
         board_area = region_px(areas.get("board"), w, h)
         minions: list[str] = []
         if board_area:
@@ -169,7 +203,7 @@ class HearthstoneAdapter(GameAdapter):
                     )
                 )
 
-        # ---- 血量、法力
+        # ---- 血量、法力 / health and mana
         heroes = {}
         for key in ("enemy_hero", "own_hero"):
             box = region_px(areas.get(key), w, h)

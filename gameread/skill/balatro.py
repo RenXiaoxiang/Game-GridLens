@@ -5,6 +5,16 @@ Balatro 的关键规则：**被削弱的牌不计分、也不触发效果**。�
 再在剩下的牌里挑最佳组合。
 
 牌面不可见（The Mark / The House）时识别不到点数，只能提示用户手动确认。
+
+Balatro play decision: read the boss effect, then skip the cards it debuffs.
+
+The key rule: a debuffed card scores nothing and triggers nothing. Against a
+boss such as debuffed clubs, playing a club is a wasted hand. This module
+first turns the boss effect into which cards cannot be used, then picks the
+best play from the rest.
+
+When faces are hidden (The Mark / The House) ranks cannot be read, so the
+user has to confirm them by hand.
 """
 
 from __future__ import annotations
@@ -19,7 +29,10 @@ FACE_RANKS = "JQK"
 
 
 def load() -> dict:
-    """惰性加载 balatro.json，只读一次。"""
+    """惰性加载 balatro.json，只读一次。
+
+    Load balatro.json lazily; it is read only once.
+    """
     if not DATA.exists():
         return {"bosses": [], "jokers": [], "strategy": [], "hands": {}}
     with open(DATA, "r", encoding="utf-8") as fh:
@@ -30,7 +43,10 @@ _DATA: dict | None = None
 
 
 def data() -> dict:
-    """整份数据（小丑牌、Boss、盲注表等）。"""
+    """整份数据（小丑牌、Boss、盲注表等）。
+
+    Whole data set (jokers, bosses, blind table).
+    """
     global _DATA
     if _DATA is None:
         _DATA = load()
@@ -38,12 +54,18 @@ def data() -> dict:
 
 
 def bosses() -> list[dict]:
-    """全部 Boss 盲注条目。"""
+    """全部 Boss 盲注条目。
+
+    Every boss blind entry.
+    """
     return data().get("bosses", [])
 
 
 def boss_by_id(boss_id: str | None) -> dict | None:
-    """按 id 找 Boss，找不到返回 None。"""
+    """按 id 找 Boss，找不到返回 None。
+
+    Find a boss by id; None when it is missing.
+    """
     if not boss_id:
         return None
     for boss in bosses():
@@ -53,7 +75,10 @@ def boss_by_id(boss_id: str | None) -> dict | None:
 
 
 def is_debuffed(card: str, boss: dict | None, played: set[str] | None = None) -> bool:
-    """这张牌在当前 Boss 下会不会被削弱。"""
+    """这张牌在当前 Boss 下会不会被削弱。
+
+    Whether this card gets debuffed by the current boss.
+    """
     if boss is None:
         return False
     parsed = parse(card)
@@ -80,7 +105,10 @@ def advise(
     jokers: list[str] | None = None,
     enhancements: dict[str, str] | None = None,
 ) -> dict:
-    """给出当前 Boss 下的出牌建议（计入小丑牌和增强牌）。"""
+    """给出当前 Boss 下的出牌建议（计入小丑牌和增强牌）。
+
+    Suggest a play under the current boss (jokers and enhancements included).
+    """
     boss = boss_by_id(boss_id)
     cards = [c for c in hand if parse(c) is not None]
 
@@ -140,15 +168,18 @@ def advise(
 
 
 def debuff_summary(boss_id: str | None) -> str:
-    """把 Boss 的负面效果翻译成一句话。"""
+    """把 Boss 的负面效果翻译成一句话。
+
+    Turn the boss penalty into a single sentence.
+    """
     boss = boss_by_id(boss_id)
     if not boss:
         return "无 Boss 限制"
     return f"{boss['cn']}：{boss['effect']}"
 
 
-# ---------------------------------------------------------------- 盲选概率
-# 牌型基础分（筹码, 倍率）
+# ---------------------------------------------------------------- 盲选概率 / Blind-pick odds
+# 牌型基础分（筹码, 倍率） / base score per hand type (chips, mult)
 _HAND_BASE = {
     "高牌": (5, 1), "对子": (10, 2), "两对": (20, 2), "三条": (30, 3),
     "顺子": (30, 4), "同花": (35, 4), "葫芦": (40, 4), "四条": (60, 7),
@@ -158,7 +189,10 @@ _AVG_PIP = 7.5
 
 
 def _random_hand_odds(trials: int = 600, hand_size: int = 8) -> dict:
-    """蒙特卡洛：随机手牌里，最优 5 张能组成什么牌型的概率。"""
+    """蒙特卡洛：随机手牌里，最优 5 张能组成什么牌型的概率。
+
+    Monte Carlo: how often the best 5 of a random hand form each hand type.
+    """
     import random
     from itertools import combinations
 
@@ -192,12 +226,17 @@ def blind_advice(trials: int = 600) -> dict:
 
     看不到牌就没法算具体组合，只能按牌组构成算概率：
     8 张随机牌里，最优 5 张的牌型分布，再用「基础分 × 概率」求期望。
+
+    When every card is hidden, work out which play size has the best expected value.
+
+    Without visible cards only the deck composition helps: sample the best 5-card
+    hand distribution from 8 random cards, then average base score times odds.
     """
     odds = _random_hand_odds(trials)
     odds_sorted = sorted(odds.items(), key=lambda kv: -kv[1])
 
     ev5 = _expected_points(odds, 5)
-    ev1 = 5 + _AVG_PIP  # 出 1 张：高牌 + 平均点数
+    ev1 = 5 + _AVG_PIP  # 出 1 张：高牌 + 平均点数 / 1 card: high card + average pip
     ev3 = _expected_points(odds, 3)
 
     options = [
@@ -225,7 +264,7 @@ def blind_advice(trials: int = 600) -> dict:
 _BLIND_CACHE: dict | None = None
 
 
-# ------------------------------------------------------------------ 阶段判断
+# ------------------------------------------------------------------ 阶段判断 / Phase detection
 PHASES = {
     "开局": {
         "desc": "小丑牌 0~1 张，还没成型",
@@ -267,6 +306,11 @@ def phase(joker_count: int, ante: int | None = None) -> dict:
 
     优先用 Ante（如果 OCR 读到了），否则按小丑牌张数推断——这是单帧识图
     唯一能稳定拿到的进度信号。
+
+    Tell which stage the run is in.
+
+    Prefer Ante when OCR read it; otherwise infer from the joker count, the only
+    progress signal a single frame gives reliably.
     """
     if ante is not None:
         if ante <= 2:
@@ -299,6 +343,7 @@ def phase(joker_count: int, ante: int | None = None) -> dict:
 
 
 # 各阶段该找什么小丑（不知道玩家已有什么时的通用路线）
+# jokers to look for per phase (generic route when the loadout is unknown)
 JOKER_TARGETS = {
     "开局": ["Golden Joker（回合 +$4，经济核心）", "Abstract Joker（每张丑牌 +3 倍率）"],
     "前期": ["The Duo / The Trio（含对子/三条 ×倍率）", "Supernova（重复出同一牌型）"],
@@ -308,7 +353,10 @@ JOKER_TARGETS = {
 
 
 def joker_target(phase_name: str) -> list[str]:
-    """判断这张小丑牌是不是「指哪打哪」类，需要指定目标。"""
+    """判断这张小丑牌是不是「指哪打哪」类，需要指定目标。
+
+    Whether this joker needs a chosen target.
+    """
     return JOKER_TARGETS.get(phase_name, [])
 
 
@@ -319,7 +367,10 @@ def reminders(
     max_hand: int = 8,
     max_jokers: int = 5,
 ) -> list[str]:
-    """根据当前状态给几条主动提醒（不是建议，是「别踩坑」）。"""
+    """根据当前状态给几条主动提醒（不是建议，是「别踩坑」）。
+
+    Active warnings for the current state (pitfalls, not strategy).
+    """
     out: list[str] = []
 
     if hand_count >= max_hand:
@@ -343,7 +394,10 @@ def reminders(
 
 
 def cached_blind_advice() -> dict:
-    """带缓存的开局盲选建议（计算量偏大）。"""
+    """带缓存的开局盲选建议（计算量偏大）。
+
+    Cached blind-pick advice for the opening (expensive to compute).
+    """
     global _BLIND_CACHE
     if _BLIND_CACHE is None:
         _BLIND_CACHE = blind_advice(600)
@@ -351,12 +405,18 @@ def cached_blind_advice() -> dict:
 
 
 def jokers() -> list[dict]:
-    """全部小丑牌定义。"""
+    """全部小丑牌定义。
+
+    Every joker definition.
+    """
     return data().get("jokers", [])
 
 
 def joker_info(name: str) -> dict | None:
-    """按名称查小丑牌的效果。识别出来的标签就是这里的 name。"""
+    """按名称查小丑牌的效果。识别出来的标签就是这里的 name。
+
+    Look up a joker by name; the recognized label is the name used here.
+    """
     if not name:
         return None
     for item in jokers():
@@ -366,7 +426,10 @@ def joker_info(name: str) -> dict | None:
 
 
 def joker_effects(names: list[str]) -> list[dict]:
-    """把识别到的小丑牌名换成「名称 + 效果」，查不到的保留原名。"""
+    """把识别到的小丑牌名换成「名称 + 效果」，查不到的保留原名。
+
+    Turn recognized joker names into name + effect; unknown names are kept.
+    """
     out = []
     for name in names:
         info = joker_info(name)
@@ -385,5 +448,8 @@ def joker_effects(names: list[str]) -> list[dict]:
 
 
 def strategy() -> list[dict]:
-    """按阶段给一条总体策略提示。"""
+    """按阶段给一条总体策略提示。
+
+    Overall strategy hint per phase.
+    """
     return data().get("strategy", [])

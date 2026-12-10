@@ -67,7 +67,7 @@ def main() -> int:
         "go": selftest.scene_go()[0],
         "xiangqi": selftest.scene_xiangqi(tmp)[0],
     }
-    # 国际象棋用它的合成图
+    # 国际象棋用它的合成图 / chess uses its own synthetic image
     chess_img = selftest.scene_chess()[0]
     boards["chess"] = cv2.resize(chess_img, (800, 800))
 

@@ -8,6 +8,12 @@
     eng = UciEngine(r"D:\\engine\\pikafish.exe")
     print(eng.evaluate("r1bakabnr/9/... w - - 0 1", depth=12))
     eng.close()
+
+UCI engine interface (Pikafish for xiangqi, Stockfish for chess).
+
+Only used to find the best move and score a position; nothing is automated.
+The engine is optional: when no executable is found it returns None and the
+commentary layer falls back to rule-based text.
 """
 
 from __future__ import annotations
@@ -24,7 +30,10 @@ logger = logging.getLogger(__name__)
 
 
 class UciEngineError(RuntimeError):
-    """引擎启动失败、超时、或进程意外退出。"""
+    """引擎启动失败、超时、或进程意外退出。
+
+    Engine failed to start, timed out, or exited unexpectedly.
+    """
 
 
 def _resolve_engine(path: str | Path) -> str:
@@ -38,6 +47,18 @@ def _resolve_engine(path: str | Path) -> str:
     解析结果会写进 INFO 日志：怀疑「跑错引擎了」时，``-v`` 一眼能看见到底
     执行了哪个二进制。这里刻意**不限制**必须在项目目录内——用自己装在别处的
     Stockfish 是正常用法；自动发现（probe）那条路径才需要收紧。
+
+    Resolve the configured engine path into an executable absolute path.
+
+    Two forms are accepted:
+
+    1. a command name on PATH (``pikafish``, ``stockfish``), via ``shutil.which``;
+    2. an explicit file path, absolute or relative to the current directory.
+
+    The result goes to the INFO log: when you suspect the wrong engine ran, ``-v``
+    shows exactly which binary was started. Deliberately not limited to the project
+    directory - using a Stockfish installed elsewhere is normal usage; only the
+    auto-probe path needs to be tight.
     """
     text = str(path)
     resolved = shutil.which(text)
@@ -55,9 +76,18 @@ class UciEngine:
 
     后台线程持续读 stdout，主线程按 token 等待（``uciok`` / ``readyok`` /
     ``bestmove``），这样既能设超时又不会死锁。
+
+    Thin UCI engine wrapper (works with Pikafish and Stockfish).
+
+    A background thread keeps reading stdout while the main thread waits on tokens
+    (``uciok`` / ``readyok`` / ``bestmove``), so timeouts work without deadlock.
     """
     def __init__(self, path: str | Path, options: dict | None = None, timeout: float = 15.0):
-        """启动引擎进程并完成 UCI 握手；握手失败会杀掉进程再抛错。"""
+        """启动引擎进程并完成 UCI 握手；握手失败会杀掉进程再抛错。
+
+        Start the engine process and complete the UCI handshake; kill the process and
+        re-raise on failure.
+        """
         resolved = _resolve_engine(path)
         self.path = resolved
         self.timeout = float(timeout)
@@ -84,10 +114,11 @@ class UciEngine:
             self._wait_for("readyok", self.timeout)
         except BaseException:
             # 启动握手失败时进程必须杀掉，否则每失败一次就漏一个引擎进程
+            # kill the process when the handshake fails, or each failure leaks an engine
             self._kill_quietly()
             raise
 
-    # ------------------------------------------------------------------ 内部
+    # ------------------------------------------------------------------ 内部 / Internal
     def _read_loop(self) -> None:
         if self._proc.stdout is None:
             return
@@ -114,9 +145,13 @@ class UciEngine:
                 return line
         raise UciEngineError(f"等待 {token!r} 超时")
 
-    # ------------------------------------------------------------------ 对外
+    # ------------------------------------------------------------------ 对外 / Public
     def evaluate(self, fen: str, depth: int = 12, movetime_ms: int | None = None) -> dict | None:
-        """让引擎分析局面，返回评分、最佳着法和主要变例；FEN 不合法时返回 None。"""
+        """让引擎分析局面，返回评分、最佳着法和主要变例；FEN 不合法时返回 None。
+
+        Analyze the position and return score, best move and principal variation; None
+        on an invalid FEN.
+        """
         if not fen or fen.count("/") < 7:
             return None
         self._send("ucinewgame")
@@ -168,7 +203,10 @@ class UciEngine:
         }
 
     def close(self) -> None:
-        """结束引擎进程。可重复调用。"""
+        """结束引擎进程。可重复调用。
+
+        Stop the engine process; safe to call repeatedly.
+        """
         try:
             if self._proc.poll() is None:
                 self._send("quit")
@@ -180,7 +218,11 @@ class UciEngine:
             pass
 
     def _kill_quietly(self) -> None:
-        """无条件杀掉子进程，用于构造失败后的收尾。"""
+        """无条件杀掉子进程，用于构造失败后的收尾。
+
+        Kill the child process unconditionally; used to clean up after a failed
+        construction.
+        """
         try:
             if self._proc.poll() is None:
                 self._proc.kill()
@@ -189,16 +231,25 @@ class UciEngine:
             pass
 
     def __enter__(self) -> "UciEngine":
-        """支持 with 语句，退出时自动关闭。"""
+        """支持 with 语句，退出时自动关闭。
+
+        Support the with statement; close on exit.
+        """
         return self
 
     def __exit__(self, *exc) -> None:
-        """with 块结束时关闭引擎。"""
+        """with 块结束时关闭引擎。
+
+        Close the engine when the with block ends.
+        """
         self.close()
 
 
 def format_score(result: dict | None, perspective: str = "红方") -> str:
-    """把引擎分数翻译成人话。"""
+    """把引擎分数翻译成人话。
+
+    Turn the engine score into plain words.
+    """
     if not result:
         return "（无引擎评估）"
     if result.get("mate") is not None:
@@ -215,11 +266,14 @@ def format_score(result: dict | None, perspective: str = "红方") -> str:
 
 
 # ---------------------------------------------------------------- KataGo (GTP)
-GTP_COLUMNS = "ABCDEFGHJKLMNOPQRST"  # GTP 协议跳过字母 I
+GTP_COLUMNS = "ABCDEFGHJKLMNOPQRST"  # GTP 协议跳过字母 I / GTP skips the letter I
 
 
 def gtp_to_rc(coord: str, size: int) -> tuple[int, int] | None:
-    """GTP 坐标 ``Q16`` -> 棋盘 ``(row, col)``（行 0 在上）。"""
+    """GTP 坐标 ``Q16`` -> 棋盘 ``(row, col)``（行 0 在上）。
+
+    GTP coord ``Q16`` -> board ``(row, col)`` (row 0 at the top).
+    """
     coord = coord.strip().upper()
     if not coord or coord in ("PASS", "RESIGN"):
         return None
@@ -236,7 +290,10 @@ def gtp_to_rc(coord: str, size: int) -> tuple[int, int] | None:
 
 
 def rc_to_gtp(row: int, col: int, size: int) -> str:
-    """棋盘 ``(row, col)`` -> GTP 坐标。"""
+    """棋盘 ``(row, col)`` -> GTP 坐标。
+
+    Board ``(row, col)`` -> GTP coord.
+    """
     if not (0 <= row < size and 0 <= col < size):
         return "pass"
     return f"{GTP_COLUMNS[col]}{size - row}"
@@ -252,6 +309,11 @@ class GtpEngine:
     也支持连**远程**引擎（比如跑在 Docker 里的 KataGo）::
 
         GtpEngine(remote=("127.0.0.1", 12345))
+
+    GTP engine (KataGo / GNU Go).
+
+    Start it with the usual ``katago gtp`` command line plus a model and config, or
+    connect to a remote engine such as KataGo in Docker over TCP.
     """
 
     def __init__(
@@ -266,7 +328,11 @@ class GtpEngine:
         extra_args: list[str] | None = None,
         remote: tuple[str, int] | None = None,
     ):
-        """连本地进程或远程 TCP；握手失败会收尾，不留下孤儿进程。"""
+        """连本地进程或远程 TCP；握手失败会收尾，不留下孤儿进程。
+
+        Connect to a local process or a remote TCP port; clean up on handshake failure
+        so no orphan process is left behind.
+        """
         self.size = int(size)
         self.timeout = float(timeout)
         self._lines: queue.Queue[str | None] = queue.Queue()
@@ -275,6 +341,7 @@ class GtpEngine:
 
         if remote is not None:
             # 连远程：容器里跑 socat/gtp 服务，这里走 TCP
+            # remote: a socat/gtp service in a container, reached over TCP
             import socket
 
             host, port = remote
@@ -314,11 +381,16 @@ class GtpEngine:
             self.komi(komi)
         except BaseException:
             # 握手失败要收尾：杀进程 / 关 socket，否则每次失败漏一个引擎
+            # Clean up after a failed handshake, or each failure leaks an engine.
             self._kill_quietly()
             raise
 
     def _kill_quietly(self) -> None:
-        """构造失败后的收尾：进程杀掉、socket 关掉，不抛异常。"""
+        """构造失败后的收尾：进程杀掉、socket 关掉，不抛异常。
+
+        Cleanup after a failed construction: kill the process, close the socket, never
+        raise.
+        """
         if self._sock is not None:
             try:
                 self._sock.close()
@@ -339,7 +411,10 @@ class GtpEngine:
         self._lines.put(None)
 
     def _read_socket_loop(self) -> None:
-        """从 TCP 连接按行读，塞进同一个队列。"""
+        """从 TCP 连接按行读，塞进同一个队列。
+
+        Read the TCP connection line by line into the same queue.
+        """
         try:
             assert self._sock is not None
             buffer = b""
@@ -355,7 +430,7 @@ class GtpEngine:
             pass
         self._lines.put(None)
 
-    # ------------------------------------------------------------------ 通信
+    # ------------------------------------------------------------------ 通信 / Communication
     def _command(self, text: str) -> str:
         if self._sock is not None:
             try:
@@ -391,26 +466,41 @@ class GtpEngine:
             lines.append(line)
         return "\n".join(lines)
 
-    # ------------------------------------------------------------------ 命令
+    # ------------------------------------------------------------------ 命令 / Commands
     def boardsize(self, size: int) -> None:
-        """设置棋盘大小（GTP ``boardsize``）。"""
+        """设置棋盘大小（GTP ``boardsize``）。
+
+        Set the board size (GTP ``boardsize``).
+        """
         self._command(f"boardsize {size}")
 
     def komi(self, value: float) -> None:
-        """设置贴目（GTP ``komi``）。"""
+        """设置贴目（GTP ``komi``）。
+
+        Set komi (GTP ``komi``).
+        """
         self._command(f"komi {value}")
 
     def clear(self) -> None:
-        """清空棋盘（GTP ``clear_board``）。"""
+        """清空棋盘（GTP ``clear_board``）。
+
+        Clear the board (GTP ``clear_board``).
+        """
         self._command("clear_board")
 
     def play(self, color: str, row: int, col: int) -> None:
-        """按棋盘坐标落子。"""
+        """按棋盘坐标落子。
+
+        Play a stone by board coordinates.
+        """
         coord = rc_to_gtp(row, col, self.size)
         self._command(f"play {'B' if color.upper().startswith('B') else 'W'} {coord}")
 
     def genmove(self, color: str) -> tuple[int, int] | None:
-        """让引擎走一步，返回棋盘坐标。"""
+        """让引擎走一步，返回棋盘坐标。
+
+        Ask the engine for a move and return board coordinates.
+        """
         reply = self._command(f"genmove {'B' if color.upper().startswith('B') else 'W'}")
         return gtp_to_rc(reply.strip(), self.size)
 
@@ -418,6 +508,11 @@ class GtpEngine:
         """让引擎分析当前局面，返回胜率与推荐点。
 
         KataGo 的 ``kata-analyze`` 会持续输出，这里只取第一行报告。
+
+        Analyze the current position and return the win rate plus a suggested point.
+
+        KataGo keeps streaming ``kata-analyze`` output; only the first report line is
+        used.
         """
         self._command(f"kata-set-param maxVisits {int(visits)}")
         reply = self._command("kata-analyze interval 1000")
@@ -440,7 +535,10 @@ class GtpEngine:
         }
 
     def close(self) -> None:
-        """关闭连接或结束引擎进程。可重复调用。"""
+        """关闭连接或结束引擎进程。可重复调用。
+
+        Close the connection or stop the engine process; safe to call repeatedly.
+        """
         if self._sock is not None:
             try:
                 self._sock.sendall(b"quit\r\n")
@@ -458,9 +556,15 @@ class GtpEngine:
                 self._proc.kill()
 
     def __enter__(self) -> "GtpEngine":
-        """支持 with 语句，退出时自动关闭。"""
+        """支持 with 语句，退出时自动关闭。
+
+        Support the with statement; close on exit.
+        """
         return self
 
     def __exit__(self, *exc) -> None:
-        """with 块结束时关闭引擎。"""
+        """with 块结束时关闭引擎。
+
+        Close the engine when the with block ends.
+        """
         self.close()

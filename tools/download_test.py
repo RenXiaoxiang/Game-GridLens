@@ -1,4 +1,7 @@
-"""验证模型下载器的判断逻辑（不真的下 93MB）。"""
+"""验证模型下载器的判断逻辑（不真的下 93MB）。
+
+Verify the model downloader's decision logic (without actually downloading 93MB).
+"""
 
 from __future__ import annotations
 
@@ -21,7 +24,7 @@ def main() -> int:
     print(f"[{'PASS' if ok1 else 'FAIL'}] 目标路径: {target.name}")
     results.append(ok1)
 
-    # 2. 已有权重时能识别（不重复下载）
+    # 2. 已有权重时能识别（不重复下载） / an existing weight file is detected (no re-download)
     existing = downloader.existing_weight()
     ok2 = (existing is not None) == downloader.already_downloaded()
     print(f"[{'PASS' if ok2 else 'FAIL'}] 已有权重检测: {existing.name if existing else '无'}")
@@ -34,7 +37,7 @@ def main() -> int:
     print(f"[{'PASS' if ok3 else 'FAIL'}] 跳过重复下载: {message[:50]}")
     results.append(ok3)
 
-    # 4. 源列表至少一个
+    # 4. 源列表至少一个 / the source list has at least one entry
     ok4 = len(downloader.SOURCES) >= 1 and all(u.startswith("https://") for u in downloader.SOURCES)
     print(f"[{'PASS' if ok4 else 'FAIL'}] 下载源: {len(downloader.SOURCES)} 个")
     results.append(ok4)

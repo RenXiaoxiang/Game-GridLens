@@ -2,6 +2,10 @@
 
 开局共享前缀是常态（顺炮和列炮第一手都是中炮），所以一个局面可能属于多个
 开局。判定标准是：识别结果必须是「能到达该局面的开局之一」，且步数正确。
+
+Verify the opening book. Shared opening prefixes are normal (both the cannon and
+the opposite-cannon openings start with the central cannon), so one position may
+belong to several openings; the result must be one of them, with the right move count.
 """
 
 import sys
@@ -20,7 +24,10 @@ from gameread.skill.book import (  # noqa: E402
 
 
 def walk(opening):
-    """产出 (board, step, key) 序列。"""
+    """产出 (board, step, key) 序列。
+
+    Yield (board, step, key) tuples.
+    """
     board = parse_fen(START_FEN)
     for step, move in enumerate(opening["moves"]):
         r0, c0 = move["from"]
@@ -35,7 +42,7 @@ def main() -> int:
     book = xiangqi_book()
     print(f"象棋开局：{len(book.openings)} 个，分类 {list(book.categories())}")
 
-    # 先建真值表：每个局面属于哪些开局
+    # 先建真值表：每个局面属于哪些开局 / first build the ground truth: which openings each position belongs to
     truth: dict[str, set[str]] = {}
     for opening in book.openings:
         for _board, step, key in walk(opening):
@@ -69,7 +76,7 @@ def main() -> int:
     shape_ok = len(direct) == 13 and len(indirect) == 13 and len(g.tactics) >= 8
     print(f"[{'PASS' if shape_ok else 'FAIL'}] 五子棋数据完整性")
 
-    # 演示一条完整描述
+    # 演示一条完整描述 / show one full description
     board = parse_fen(START_FEN)
     for r0, c0, r1, c1 in [(7, 7, 7, 4), (0, 1, 2, 2), (9, 7, 7, 6), (0, 0, 0, 1)]:
         board[r1][c1] = board[r0][c0]

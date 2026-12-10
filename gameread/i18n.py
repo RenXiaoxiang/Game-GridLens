@@ -9,6 +9,11 @@
 
 每加一种语言，只要在 :data:`STRINGS` 的每个 key 里补一条；缺条目会回退到
 英文，再回退到中文，不会显示成 key 本身。
+
+Multi-language support.
+
+To add a language, add one entry to every key in :data:`STRINGS`; a missing entry
+falls back to English, then to Chinese, and never shows the raw key.
 """
 
 from __future__ import annotations
@@ -30,7 +35,10 @@ _current = DEFAULT_LANGUAGE
 
 
 def set_language(code: str) -> str:
-    """切换语言，返回实际生效的代码（不认识的代码会忽略）。"""
+    """切换语言，返回实际生效的代码（不认识的代码会忽略）。
+
+    Switch language and return the code that took effect (unknown codes are ignored).
+    """
     global _current
     if code in LANGUAGES:
         _current = code
@@ -38,12 +46,18 @@ def set_language(code: str) -> str:
 
 
 def get_language() -> str:
-    """当前生效的语言代码（如 ``zh``）。"""
+    """当前生效的语言代码（如 ``zh``）。
+
+    Currently active language code (e.g. ``zh``).
+    """
     return _current
 
 
 def t(key: str, **kwargs) -> str:
-    """取一条翻译，``kwargs`` 用 ``str.format`` 填占位符。"""
+    """取一条翻译，``kwargs`` 用 ``str.format`` 填占位符。
+
+    Look up one translation; ``kwargs`` fill the ``str.format`` placeholders.
+    """
     entry = STRINGS.get(key)
     if entry is None:
         return key
@@ -62,7 +76,7 @@ def t(key: str, **kwargs) -> str:
 
 
 STRINGS: dict[str, dict[str, str]] = {
-    # ------------------------------------------------------------ 窗口与标题
+    # ------------------------------------------------------------ 窗口与标题 / window and title
     "app.title": {
         "zh": "Game-GridLens · 观局",
         "en": "Game-GridLens",
@@ -129,7 +143,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "de": "Bildschirm und Spiel wählen, dann „Erkennen“ drücken.",
         "it": "Scegli schermo e gioco, poi premi Riconosci.",
     },
-    # ------------------------------------------------------------ 状态栏
+    # ------------------------------------------------------------ 状态栏 / status bar
     "status.ready": {
         "zh": "就绪", "en": "Ready", "ja": "準備完了", "ru": "Готово",
         "fr": "Prêt", "de": "Bereit", "it": "Pronto",
@@ -162,7 +176,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "ru": "Калибровка отменена", "fr": "Calibrage annulé",
         "de": "Kalibrierung abgebrochen", "it": "Calibrazione annullata",
     },
-    # ------------------------------------------------------------ 游戏名
+    # ------------------------------------------------------------ 游戏名 / game names
     "game.gomoku": {
         "zh": "五子棋", "en": "Gomoku", "ja": "五目並べ", "ru": "Гомоку",
         "fr": "Gomoku", "de": "Gomoku", "it": "Gomoku",
@@ -191,7 +205,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "zh": "炉石传说", "en": "Hearthstone", "ja": "ハースストーン", "ru": "Hearthstone",
         "fr": "Hearthstone", "de": "Hearthstone", "it": "Hearthstone",
     },
-    # ------------------------------------------------------------ 我方
+    # ------------------------------------------------------------ 我方 / my side
     "side.black": {
         "zh": "黑棋", "en": "Black", "ja": "黒", "ru": "Чёрные",
         "fr": "Noirs", "de": "Schwarz", "it": "Nero",
@@ -224,7 +238,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "zh": "无", "en": "None", "ja": "なし", "ru": "Нет",
         "fr": "Aucun", "de": "Keine", "it": "Nessuno",
     },
-    # ------------------------------------------------------------ 日志
+    # ------------------------------------------------------------ 日志 / logs
     "log.switched": {
         "zh": "已切到 {game}（{mode}）", "en": "Switched to {game} ({mode})",
         "ja": "{game} に切り替え（{mode}）", "ru": "Переключено на {game} ({mode})",
@@ -254,7 +268,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "de": "Start gespeichert: {jokers} Joker, {hand} Karten",
         "it": "Inizio salvato: {jokers} jolly, {hand} carte",
     },
-    # ------------------------------------------------------------ 分析通用
+    # ------------------------------------------------------------ 分析通用 / analysis, shared
     "an.winrate": {
         "zh": "胜率估算：{a} / {b}", "en": "Win rate: {a} / {b}",
         "ja": "勝率推定：{a} / {b}", "ru": "Оценка победы: {a} / {b}",
@@ -318,7 +332,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "ja": "提案はありません。", "ru": "Нет рекомендаций.",
         "fr": "Aucune suggestion.", "de": "Kein Vorschlag.", "it": "Nessun consiglio.",
     },
-    # ------------------------------------------------------------ 分析细节
+    # ------------------------------------------------------------ 分析细节 / analysis details
     "an.failed": {
         "zh": "分析失败：{err}", "en": "Analysis failed: {err}",
         "ja": "分析に失敗：{err}", "ru": "Ошибка анализа: {err}",
@@ -454,7 +468,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "de": "Chancen nächste Hand (Stapel {pool}): {list}",
         "it": "Probabilità mano successiva (mazzo {pool}): {list}",
     },
-    # ------------------------------------------------------------ 局面区
+    # ------------------------------------------------------------ 局面区 / position panel
     "ui.hand_count": {
         "zh": "手牌 {n} 张", "en": "{n} cards in hand", "ja": "手札 {n} 枚",
         "ru": "Карт в руке: {n}", "fr": "{n} cartes en main", "de": "{n} Karten auf der Hand",
@@ -517,7 +531,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "de": "Erkennung unvollständig — erst die Punkte oben beheben.",
         "it": "Riconoscimento incompleto — prima correggi i problemi sopra.",
     },
-    # ------------------------------------------------------------ 麻将牌型名
+    # ------------------------------------------------------------ 麻将牌型名 / mahjong hand names
     "type.standard": {
         "zh": "标准型", "en": "standard", "ja": "標準形", "ru": "стандартная",
         "fr": "standard", "de": "Standard", "it": "standard",
@@ -531,7 +545,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "ru": "тринадцать сирот", "fr": "treize orphelins",
         "de": "dreizehn Waisen", "it": "tredici orfani",
     },
-    # ------------------------------------------------------------ 设置对话框
+    # ------------------------------------------------------------ 设置对话框 / settings dialog
     "btn.settings": {
         "zh": "设置", "en": "Settings", "ja": "設定", "ru": "Настройки",
         "fr": "Réglages", "de": "Einstellungen", "it": "Impostazioni",

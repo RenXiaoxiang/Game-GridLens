@@ -36,13 +36,13 @@ def test_save_config_atomic() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         target = Path(tmp) / "game.json"
 
-        # 先写一份「用户原配置」
+        # 先写一份「用户原配置」 / write the user's original config first
         original = {"quad": [[0, 0]], "areas": {"hand": {"x": 0.1}}, "custom": 42}
         config_mod.save_config(target, original)
         check("保存: 正常写入", json.loads(target.read_text(encoding="utf-8")) == original)
         check("保存: 不残留 .tmp", not list(Path(tmp).glob("*.tmp")))
 
-        # 再写一份不可序列化的对象：必须抛错，且原文件保持完好
+        # 再写一份不可序列化的对象：必须抛错，且原文件保持完好 / write an unserializable object: it must raise, leaving the original file intact
         try:
             config_mod.save_config(target, {"bad": object()})
             raised = False
@@ -57,7 +57,7 @@ def test_save_config_atomic() -> None:
         )
         check("保存: 失败后不留 .tmp", not list(Path(tmp).glob("*.tmp")))
 
-        # 覆盖写要真的换掉内容
+        # 覆盖写要真的换掉内容 / an overwrite must really replace the content
         config_mod.save_config(target, {"quad": [[1, 1]]})
         check(
             "保存: 覆盖写生效",
@@ -100,7 +100,7 @@ def test_downloader_checks() -> None:
         "权重: 拒绝 0 字节",
         not downloader._size_ok(0),
     )
-    # 旧常量的错误值（93.36MB）现在应当已经偏离真实值，仍然能通过 2% 容差吗？
+    # 旧常量的错误值（93.36MB）现在应当已经偏离真实值，仍然能通过 2% 容差吗？ / the old 93.36MB constant should now be off: can it still pass the 2% tolerance?
     # 不能——这正是它以前失效的原因，这里断言容差是有意义的区间
     check(
         "权重: 容差区间合理（±2%）",
@@ -117,7 +117,7 @@ def test_downloader_checks() -> None:
         empty.write_bytes(b"")
         check("权重: 空文件被识别", not downloader._looks_like_gzip(empty))
 
-        # 真 gzip 应通过
+        # 真 gzip 应通过 / a real gzip must pass
         import gzip as _gzip
 
         real = Path(tmp) / "real.bin.gz"
@@ -132,7 +132,7 @@ def test_downloader_checks() -> None:
     ), downloader.WEIGHT_SHA256[:16] + "…")
 
 
-# ------------------------------------------------------------ Docker 端口绑定
+# ------------------------------------------------------------ Docker 端口绑定 / Docker port binding
 def test_docker_port() -> None:
     captured: list[list[str]] = []
 
@@ -160,7 +160,7 @@ def test_docker_port() -> None:
     check("docker: 确实执行了 run", run_args is not None, str(captured))
 
     if run_args:
-        # 找到 -p 后面的值
+        # 找到 -p 后面的值 / find the value after -p
         port_spec = ""
         for i, token in enumerate(run_args):
             if token == "-p" and i + 1 < len(run_args):

@@ -4,6 +4,10 @@
 说清楚缺什么、影响是什么。
 
     python run.py --check-env
+
+Environment self-check: which engines work and what is missing. Users should not need to
+understand CUDA/cuDNN; this probes once, uses what works and explains what is missing
+and what it affects.
 """
 
 from __future__ import annotations
@@ -14,7 +18,7 @@ from pathlib import Path
 
 from .settings import PROJECT_ROOT, MODELS_DIR, effective_engines
 
-# KataGo 各版本需要的运行环境
+# KataGo 各版本需要的运行环境 / Runtime requirements per KataGo build
 BACKEND_NEEDS = {
     "cuda": "CUDA + cuDNN（NVIDIA 显卡专用，最快）",
     "opencl": "显卡驱动自带的 OpenCL（NVIDIA/AMD/Intel 都行，通用）",
@@ -23,7 +27,11 @@ BACKEND_NEEDS = {
 
 
 def _within(path: Path, root: Path) -> bool:
-    """``path`` 是否真的位于 ``root`` 目录树内（解析软链接与 ``..`` 之后判断）。"""
+    """``path`` 是否真的位于 ``root`` 目录树内（解析软链接与 ``..`` 之后判断）。
+
+    Whether ``path`` really lies inside the ``root`` tree (checked after resolving
+    symlinks and ``..``).
+    """
     try:
         path.resolve().relative_to(root.resolve())
         return True
@@ -39,6 +47,13 @@ def probe_exe(path: str | Path, timeout: float = 40.0) -> tuple[bool, str]:
     随手填的路径：``configs/engines.json`` 是纯文本、可以被随手分享，
     里面写个 ``..\\..\\Windows\\System32\\calc.exe`` 就能借自检执行任意程序。
     真要运行外部引擎，走 ``GtpEngine`` / ``UciEngine`` 的显式配置路径。
+
+    Run ``exe version`` and return ``(runs, detail)``. **Only executables inside the
+    models/ tree are run.** ``--check-env`` and the startup self-check call this
+    automatically, so a path from config cannot be trusted: ``configs/engines.json`` is
+    plain text and easy to share, and a value that escapes the project would otherwise
+    run arbitrary programs through the self-check. Real external engines go through the
+    explicit ``GtpEngine`` / ``UciEngine`` config path.
     """
     target = Path(path)
     if not target.is_absolute():
@@ -77,7 +92,10 @@ def probe_exe(path: str | Path, timeout: float = 40.0) -> tuple[bool, str]:
 
 
 def detect_katago() -> dict:
-    """在 models/ 下找所有 KataGo，试跑并挑出最快的可用版本。"""
+    """在 models/ 下找所有 KataGo，试跑并挑出最快的可用版本。
+
+    Find every KataGo under models/, probe them and pick the fastest working build.
+    """
     candidates = []
     for exe in MODELS_DIR.rglob("katago.exe"):
         if not exe.is_file():
@@ -91,6 +109,7 @@ def detect_katago() -> dict:
             backend, priority = "eigen", 2
         else:
             # 目录名里没写后端，试跑后据输出判断
+            # Backend not in the directory name; decide from the probe output
             backend, priority = "unknown", 3
         ok, detail = probe_exe(exe)
         candidates.append(
@@ -109,7 +128,10 @@ def detect_katago() -> dict:
 
 
 def check_environment() -> dict:
-    """汇总环境情况，给界面/命令行显示。"""
+    """汇总环境情况，给界面/命令行显示。
+
+    Summarize the environment for the UI / command line.
+    """
     katago = detect_katago()
     engines = effective_engines()
 
@@ -128,7 +150,10 @@ def check_environment() -> dict:
 
 
 def format_report(info: dict) -> str:
-    """把自检结果排成人话。"""
+    """把自检结果排成人话。
+
+    Lay the self-check results out as readable text.
+    """
     lines = [f"Python {info['python']}", ""]
 
     lines.append("KataGo（围棋）:")

@@ -1,6 +1,9 @@
 """把识别结果画回画面上，用于调试和肉眼验证。
 
 只负责可视化，不做任何识别。文字用 ASCII，避免 OpenCV 不支持中文的问题。
+
+Draw recognition results back onto the frame for debugging and eyeballing. Visualization
+only, no recognition. Text is ASCII because OpenCV cannot render Chinese.
 """
 
 from __future__ import annotations
@@ -17,7 +20,11 @@ _WHITE = (245, 245, 245)
 
 
 def render(frame: np.ndarray, state: GameState, panel: bool = True) -> np.ndarray:
-    """把检测框和状态面板画到画面副本上，返回新图（不改原图）。"""
+    """把检测框和状态面板画到画面副本上，返回新图（不改原图）。
+
+    Draw detection boxes and a status panel on a copy of the frame; returns a new image
+    and leaves the original untouched.
+    """
     canvas = frame.copy()
     color = _GREEN if state.ok else _RED
 
@@ -66,7 +73,10 @@ def _panel_lines(state: GameState) -> list[str]:
 
 
 def side_by_side(frame: np.ndarray, state: GameState, height: int = 600) -> np.ndarray:
-    """原图和标注图的左右对比，方便存证。"""
+    """原图和标注图的左右对比，方便存证。
+
+    Original next to the annotated frame, handy for evidence screenshots.
+    """
     annotated = render(frame, state)
     scale = height / max(1, frame.shape[0])
     width = int(frame.shape[1] * scale)

@@ -14,6 +14,7 @@ import traceback
 from datetime import datetime
 
 # 控制台默认是 GBK，输出对勾、日文等字符会崩，统一成 UTF-8
+# console defaults to GBK; checkmarks and Japanese text would crash — force UTF-8
 for _stream in (sys.stdout, sys.stderr):
     try:
         if _stream is not None:
@@ -26,6 +27,10 @@ def _log_crash() -> None:
     """打包成 exe 后没有控制台，异常写进同目录的 error.log 便于排查。
 
     用追加而不是覆盖：用户连续崩几次时，能看到是不是同一个地方出的问题。
+
+    No console when packaged as an exe, so write the traceback to error.log next to it.
+    
+    Append rather than overwrite: repeated crashes then show whether it is the same spot.
     """
     try:
         from pathlib import Path
@@ -48,7 +53,7 @@ def _log_crash() -> None:
 
 
 def _run() -> int:
-    # 环境自检：看看引擎能不能用、缺什么
+    # 环境自检：看看引擎能不能用、缺什么 / environment self-check: which engines work, what is missing
     if "--check-env" in sys.argv:
         from gameread.probe import check_environment, format_report
 

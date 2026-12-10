@@ -53,16 +53,17 @@ def main() -> int:
     results = []
     tmp = Path(tempfile.mkdtemp())
 
-    # ---- GTP 坐标换算
+    # ---- GTP 坐标换算 / GTP coordinate conversion
     ok0 = gtp_to_rc("Q16", 19) == (3, 15) and rc_to_gtp(3, 15, 19) == "Q16"
     print(f"[{'PASS' if ok0 else 'FAIL'}] GTP 坐标互转 Q16 <-> (3, 15)")
     results.append(ok0)
 
-    # ---- KataGo 协议
+    # ---- KataGo 协议 / KataGo protocol
     kg = tmp / "fake_katago.py"
     kg.write_text(FAKE_KATAGO, encoding="utf-8")
     try:
         # 假引擎是 python 脚本：把脚本路径作为额外参数传进去
+        # the fake engine is a python script: pass its path as an extra argument
         with GtpEngine(
             sys.executable, size=19, subcommand=None, extra_args=[str(kg)], timeout=10
         ) as engine:
@@ -79,7 +80,7 @@ def main() -> int:
         print(f"[FAIL] KataGo 协议: {type(exc).__name__}: {exc}")
         results += [False, False]
 
-    # ---- Mortal 协议
+    # ---- Mortal 协议 / Mortal protocol
     mm = tmp / "fake_mortal.py"
     mm.write_text(FAKE_MORTAL, encoding="utf-8")
     try:
@@ -97,7 +98,7 @@ def main() -> int:
         print(f"[FAIL] Mortal 协议: {type(exc).__name__}: {exc}")
         results.append(False)
 
-    # ---- 远程 GTP（模拟 Docker 里的 KataGo）
+    # ---- 远程 GTP（模拟 Docker 里的 KataGo） / remote GTP (simulating KataGo inside Docker)
     import socket
     import threading
 

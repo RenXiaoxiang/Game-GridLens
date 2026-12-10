@@ -1,4 +1,7 @@
-"""临时：打包后的自检，确认数据文件和模块都进包了。"""
+"""临时：打包后的自检，确认数据文件和模块都进包了。
+
+Temporary post-build self-check: confirm the data files and modules are bundled.
+"""
 
 import subprocess
 import sys

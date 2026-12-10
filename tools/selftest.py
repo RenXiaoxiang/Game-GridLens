@@ -38,9 +38,12 @@ def check(name: str, ok: bool, detail: str = "") -> None:
     print(f"[{'PASS' if ok else 'FAIL'}] {name}" + (f"  {detail}" if detail else ""))
 
 
-# --------------------------------------------------------------------- 象棋
+# --------------------------------------------------------------------- 象棋 / xiangqi
 def render_xiangqi(layout, template_dir: Path | None = None):
-    """按给定 10x9 布局画一张象棋盘（"." 是空位）。"""
+    """按给定 10x9 布局画一张象棋盘（"." 是空位）。
+
+    Draw a xiangqi board from a given 10x9 layout ("." marks an empty square).
+    """
     W, H = 720, 800
     img = np.full((H, W, 3), (210, 228, 242), np.uint8)
     xs = [40 + i * 80 for i in range(9)]
@@ -125,7 +128,7 @@ def test_xiangqi(tmp: Path, dump: Path | None) -> None:
     check("象棋: FEN 生成", bool(state.fen) and state.fen.count("/") == 9, (state.fen or "")[:40])
 
 
-# --------------------------------------------------------------------- 围棋
+# --------------------------------------------------------------------- 围棋 / go
 def scene_go(seed: int = 7):
     W = H = 1040
     m = 20
@@ -178,7 +181,7 @@ def test_go(dump: Path | None) -> None:
     check("围棋: SGF 输出", "(;GM[1]" in (state.fen or ""), (state.fen or "")[:30])
 
 
-# --------------------------------------------------------------------- 象棋（国际）
+# --------------------------------------------------------------------- 象棋（国际） / chess
 def scene_chess():
     W = H = 800
     img = np.full((H, W, 3), (255, 255, 255), np.uint8)
@@ -195,6 +198,7 @@ def scene_chess():
                     -1,
                 )
     # 只放 4 个棋子，验证"有子/无子"判断；具体兵种靠模板，这里不测
+    # only four pieces: verify occupied/empty detection; piece types need templates and are not tested here
     pieces = [(4, 4, "p", (30, 30, 30)), (4, 5, "P", (250, 250, 250))]
     for r, c, _ch, color in pieces:
         cx = x0 + c * cell + cell // 2
@@ -230,6 +234,7 @@ def test_chess(tmp: Path, dump: Path | None) -> None:
     check("国象: 有子格点检测", occupied == expected_occupied, f"检出 {sorted(occupied)}")
     # 这个场景没有模板，认不出兵种 → 契约是不生成 FEN（带 "w?"/"b?" 的串不是合法
     # FEN，发给引擎行为未定义），并把 ok 置 False 让上层别用。
+    # no templates in this scene, so piece types are unknown -> the contract is: do not emit FEN (a "w?" / "b?" token is not valid FEN) and set ok=False
     check(
         "国象: 无模板时不生成 FEN",
         state.fen is None and state.extra.get("uncertain_cells", 0) > 0,
@@ -237,9 +242,13 @@ def test_chess(tmp: Path, dump: Path | None) -> None:
     )
 
 
-# --------------------------------------------------------------------- 雀魂
+# --------------------------------------------------------------------- 雀魂 / mahjong soul
 def scene_mahjong():
-    """画 14 张牌：统一米白底，用「点数」区分牌面（更接近真实麻将牌靠图案区分）。"""
+    """画 14 张牌：统一米白底，用「点数」区分牌面（更接近真实麻将牌靠图案区分）。
+
+    Draw 14 tiles: uniform off-white background, with pip counts distinguishing
+    the faces (closer to how real tiles differ by pattern).
+    """
     W, H = 1280, 720
     img = np.full((H, W, 3), (35, 42, 48), np.uint8)
     x0, y0 = int(0.22 * W), int(0.855 * H)
@@ -268,7 +277,7 @@ def test_mahjong(tmp: Path, dump: Path | None) -> None:
     img, labels = scene_mahjong()
     if dump:
         cv2.imwrite(str(dump / "mahjong_synth.png"), img)
-    # 用同一张图裁出模板，验证"切分 + 匹配"链路
+    # 用同一张图裁出模板，验证"切分 + 匹配"链路 / crop templates from the same image to verify the split + match pipeline
     W, H = img.shape[1], img.shape[0]
     x0, y0 = int(0.22 * W), int(0.855 * H)
     aw, ah = int(0.56 * W), int(0.115 * H)
@@ -286,7 +295,7 @@ def test_mahjong(tmp: Path, dump: Path | None) -> None:
     check("雀魂: 估算张数", state.extra.get("estimated_slots") == 14, str(state.extra.get("estimated_slots")))
 
 
-# --------------------------------------------------------------------- 炉石
+# --------------------------------------------------------------------- 炉石 / hearthstone
 def scene_hearthstone():
     W, H = 1280, 720
     img = np.full((H, W, 3), (62, 58, 52), np.uint8)
@@ -313,7 +322,7 @@ def test_hearthstone(tmp: Path, dump: Path | None) -> None:
     check("炉石: 手牌数量", state.extra.get("hand_count") == expected, str(state.extra.get("hand_count")))
 
 
-# --------------------------------------------------------------------- 五子棋
+# --------------------------------------------------------------------- 五子棋 / gomoku
 def scene_gomoku():
     W = H = 900
     m = 40
@@ -360,7 +369,7 @@ def test_gomoku(dump: Path | None) -> None:
           str(state.extra.get("winner")) + " " + str(state.extra.get("win_reason")))
 
 
-# ----------------------------------------------------------------- 自动定位
+# ----------------------------------------------------------------- 自动定位 / auto board detection
 def _quad_close(a, b, tol: float = 0.015) -> bool:
     if a is None:
         return False
@@ -389,9 +398,12 @@ def test_board_detect() -> None:
         check("自动定位: 象棋 9×10", _quad_close(got, quad), str(got))
 
 
-# --------------------------------------------------------------------- 小丑牌
+# --------------------------------------------------------------------- 小丑牌 / balatro
 def scene_balatro():
-    """画一张 Balatro 界面：手牌 5 张 + 小丑牌 3 张。"""
+    """画一张 Balatro 界面：手牌 5 张 + 小丑牌 3 张。
+
+    Draw a Balatro screen: five cards in hand plus three jokers.
+    """
     W, H = 1280, 720
     img = np.full((H, W, 3), (30, 40, 50), np.uint8)
 
@@ -427,7 +439,7 @@ def test_balatro(tmp: Path, dump: Path | None) -> None:
           str(state.extra.get("joker_count")))
 
 
-# --------------------------------------------------------------------- 时间线
+# --------------------------------------------------------------------- 时间线 / timeline
 def test_timeline() -> None:
     from gameread.schema import GameState
     from gameread.timeline import Timeline
@@ -451,7 +463,7 @@ def test_timeline() -> None:
     check("时间线: 红方视角坐标", bool(move) and "2路" in move.detail and "5路" in move.detail,
           move.detail if move else "")
 
-    # 去抖：stable=3 时只推两次不该提交
+    # 去抖：stable=3 时只推两次不该提交 / debounce: with stable=3, pushing twice must not commit
     tl2 = Timeline(stable_frames=3)
     tl2.push(make(start), 0.0)
     check("时间线: 去抖未满不提交", len(tl2.snapshots) == 0, str(len(tl2.snapshots)))
@@ -459,7 +471,7 @@ def test_timeline() -> None:
     tl2.push(make(start), 0.2)
     check("时间线: 连续 3 帧一致才提交", len(tl2.snapshots) == 1, str(len(tl2.snapshots)))
 
-    # 麻将手牌差分
+    # 麻将手牌差分 / mahjong hand diff
     mj_before = GameState(game="mahjong_soul")
     mj_before.extra["hand"] = ["1m", "2m", "3m"]
     mj_after = GameState(game="mahjong_soul")
@@ -475,7 +487,7 @@ def selftest_opening():
     return [list(row) for row in XIANGQI_OPENING]
 
 
-# --------------------------------------------------------------------- 其他
+# --------------------------------------------------------------------- 其他 / misc
 def test_grabber(tmp: Path) -> None:
     from gameread.capture import Grabber
 

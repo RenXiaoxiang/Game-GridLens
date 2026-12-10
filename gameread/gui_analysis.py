@@ -1,6 +1,10 @@
 """从识别结果生成分析：指标、备选方案、开局文本。
 
 从 gui.py 里拆出来的纯逻辑部分，不碰任何 Tk 控件，方便单独测试。
+
+Build analysis from a recognition result: metrics, candidate plans, opening text.
+
+Pure logic split out of gui.py; it touches no Tk widgets, so it can be tested on its own.
 """
 
 from __future__ import annotations
@@ -20,7 +24,10 @@ def build_analysis(
     boss_name: str | None = None,
     baseline: dict | None = None,
 ) -> dict:
-    """返回 ``{"metrics": [...], "plans": [...], "opening_text": str, "hint": dict|None}``。"""
+    """返回 ``{"metrics": [...], "plans": [...], "opening_text": str, "hint": dict|None}``。
+
+    Return ``{"metrics": [...], "plans": [...], "opening_text": str, "hint": dict|None}``.
+    """
     metrics: list[str] = []
     plans: list[dict] = []
     opening_text = ""
@@ -40,7 +47,7 @@ def build_analysis(
             metrics = _mahjong(state)
         elif game == "balatro":
             metrics, plans = _balatro(state, boss_name, baseline)
-    except Exception as exc:  # 分析失败不该影响识别结果展示
+    except Exception as exc:  # 分析失败不该影响识别结果展示 / analysis failure must not break result display
         metrics.append(t("an.failed", err=exc))
 
     return {"metrics": metrics, "plans": plans, "opening_text": opening_text, "hint": hint}
@@ -78,7 +85,7 @@ def _gomoku(state, side: str):
     return metrics, plans, (moves[0] if moves else None)
 
 
-_GO_ENGINE = None  # KataGo 实例缓存：启动一次用到底，别每次都拉进程
+_GO_ENGINE = None  # KataGo 实例缓存：启动一次用到底，别每次都拉进程 / KataGo cache: start once and reuse, no process per analysis
 
 
 def close_go_engine() -> None:
@@ -87,6 +94,13 @@ def close_go_engine() -> None:
     ``_GO_ENGINE`` 是模块级缓存（启动一次用到底），必须由宿主在退出时显式关闭：
     ``GtpEngine`` 背后是一个子进程（或一条 TCP 连接）+ 一个读线程，不关就会在
     程序退出后继续驻留，反复开关界面会累积多个进程占内存和端口。
+
+    Close the cached KataGo engine.
+
+    ``_GO_ENGINE`` is a module-level cache (start once, use until exit), and the host must
+    close it explicitly on exit: ``GtpEngine`` wraps a child process (or a TCP connection)
+    plus a reader thread; left alone it keeps running after the program exits, and opening
+    and closing the UI accumulates processes that eat memory and ports.
     """
     global _GO_ENGINE
     engine = _GO_ENGINE
@@ -103,6 +117,10 @@ def _go_engine():
     """按配置懒加载 KataGo。不可用返回 None。
 
     优先连远程（Docker 里的 KataGo），没有再启动本地进程。
+
+    Lazily start KataGo from config. Returns None when unavailable.
+
+    Try remote first (KataGo in Docker); only start a local process if there is none.
     """
     global _GO_ENGINE
     if _GO_ENGINE is not None:
@@ -128,7 +146,7 @@ def _go_engine():
             config=str(cfg.get("katago_config") or "").strip() or None,
         )
     except Exception as exc:
-        # 只说一次，别每次分析都刷屏；用 INFO 让 -v 能看到原因
+        # 只说一次，别每次分析都刷屏；用 INFO 让 -v 能看到原因 / log once, not on every analysis; INFO so -v shows the reason
         logger.info("KataGo 不可用，改用本地目数估算: %s", exc)
         _GO_ENGINE = None
     return _GO_ENGINE
@@ -144,7 +162,7 @@ def _go(state) -> list[str]:
         t("an.winrate", a=f"{terr['black']:.0%}", b=f"{terr['white']:.0%}"),
     ]
 
-    # 配了 KataGo 就用引擎算一步推荐着法
+    # 配了 KataGo 就用引擎算一步推荐着法 / with KataGo configured, ask the engine for one recommended move
     engine = _go_engine()
     if engine is not None and state.board:
         try:
@@ -208,7 +226,7 @@ def _mahjong(state) -> list[str]:
     from .skill import mahjong as mj
     from .skill.mahjong_tracker import WHO_CN
 
-    # 注意用 is not None：1m 的索引是 0，直接 if 会被当假值过滤掉
+    # 注意用 is not None：1m 的索引是 0，直接 if 会被当假值过滤掉 / note the is not None: the 1m index is 0, a plain if would drop it
     hand = [c for c in (state.extra.get("hand") or []) if mj.tile_index(c) is not None]
     if not hand:
         return []
@@ -238,7 +256,7 @@ def _mahjong(state) -> list[str]:
         metrics.append(t("an.remaining", tiles=tiles))
     metrics.append(t("an.yaku", yaku="、".join(info["yaku"])))
 
-    # 已经和牌：给出役种、番数、符数、点数
+    # 已经和牌：给出役种、番数、符数、点数 / already won: show yaku, han, fu and points
     if shanten < 0:
         from .i18n import get_language
         from .skill.riichi import analyze_hand
@@ -270,7 +288,7 @@ def _mahjong(state) -> list[str]:
     if total_seen:
         metrics.append(t("an.seen_discards", n=total_seen))
 
-    # 配了 Mortal 就让它给建议，没有就停在本地估算
+    # 配了 Mortal 就让它给建议，没有就停在本地估算 / with Mortal configured ask it for advice, otherwise stop at the local estimate
     mortal_advice = _mortal_advice(hand, rivers, melds, dora)
     if mortal_advice:
         metrics.insert(0, mortal_advice)
@@ -279,7 +297,10 @@ def _mahjong(state) -> list[str]:
 
 
 def _mortal_advice(hand, rivers, melds, dora) -> str | None:
-    """调 Mortal 拿一句建议；没配置或失败就返回 None。"""
+    """调 Mortal 拿一句建议；没配置或失败就返回 None。
+
+    Ask Mortal for one suggestion; return None when unconfigured or on failure.
+    """
     from .settings import effective_engines
 
     cfg = effective_engines()
@@ -303,6 +324,7 @@ def _mortal_advice(hand, rivers, melds, dora) -> str | None:
         return f"Mortal 建议打 {pai}"
     except Exception as exc:
         # 以前是裸 except，配了 Mortal 却没建议时完全查不到原因
+        # used to be a bare except, so a configured Mortal returning nothing left no clue
         logger.warning("Mortal 调用失败，改用本地估算: %s", exc)
         return None
 
@@ -330,7 +352,7 @@ def _balatro(state, boss_name: str | None, baseline: dict | None):
     joker_count = state.extra.get("joker_count", 0)
     hand_count = state.extra.get("hand_count", 0)
 
-    # 隐藏牌面的 Boss：识别不到就转成概率建议
+    # 隐藏牌面的 Boss：识别不到就转成概率建议 / Boss hiding its tiles: fall back to probability advice when unrecognized
     if not known and info["boss"] and str(info["boss"].get("kind", "")).startswith("hide"):
         blind = bj.cached_blind_advice()
         metrics.append(t("bal.blind", n=blind["best_count"], ev=blind["best_ev"]))
@@ -388,6 +410,7 @@ def _balatro(state, boss_name: str | None, baseline: dict | None):
         )
 
     # 用已知牌（手牌 + 出牌区）估牌堆，算下一手能成什么牌型的概率
+    # estimate the wall from known tiles (hand + discards) and the odds for each next hand
     from .skill.poker import next_hand_odds
 
     played = [c for c in (state.extra.get("played") or []) if c != "unknown"]

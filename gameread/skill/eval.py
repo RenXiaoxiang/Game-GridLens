@@ -2,6 +2,13 @@
 
 没有引擎时用启发式估算，误差不小，所以所有结果都带 ``estimate=True`` 标记，
 界面上要区分「引擎算的」和「估的」。
+
+Position evaluation: turn a board or hand into readable numbers such as win
+rate, territory and moves to win.
+
+Without an engine these are heuristic estimates with real error, so every
+result carries ``estimate=True``; the UI must tell engine numbers apart from
+guesses.
 """
 
 from __future__ import annotations
@@ -17,14 +24,20 @@ PIECE_VALUE = {
 
 
 def logistic(advantage: float, scale: float) -> float:
-    """把分差换成胜率（0~1）。scale 越大，同样的分差影响越小。"""
+    """把分差换成胜率（0~1）。scale 越大，同样的分差影响越小。
+
+    Map a score gap to a win rate (0-1); a larger scale flattens the same gap.
+    """
     if scale <= 0:
         return 0.5
     return 1.0 / (1.0 + math.exp(-advantage / scale))
 
 
 def material_diff(board, game: str) -> float:
-    """子力差，红/白方为正。"""
+    """子力差，红/白方为正。
+
+    Material balance, positive for red/white.
+    """
     values = PIECE_VALUE.get(game)
     if not values:
         return 0.0
@@ -41,7 +54,10 @@ def material_diff(board, game: str) -> float:
 
 
 def xiangqi_win_rate(board) -> dict:
-    """象棋胜率：只按子力差做 logistic 折算，属于粗估。"""
+    """象棋胜率：只按子力差做 logistic 折算，属于粗估。
+
+    Xiangqi win rate: logistic on material only, a rough estimate.
+    """
     diff = material_diff(board, "xiangqi")
     rate = logistic(diff, 4.0)
     return {
@@ -53,7 +69,10 @@ def xiangqi_win_rate(board) -> dict:
 
 
 def chess_win_rate(board) -> dict:
-    """国际象棋胜率：只按子力差做 logistic 折算，属于粗估。"""
+    """国际象棋胜率：只按子力差做 logistic 折算，属于粗估。
+
+    Chess win rate: logistic on material only, a rough estimate.
+    """
     diff = material_diff(board, "chess")
     rate = logistic(diff, 3.0)
     return {
@@ -69,6 +88,11 @@ def _flood(board, start_r: int, start_c: int, visited: list[list[bool]]):
 
     ``border`` 里除了 ``"B"`` / ``"W"``，还可能含 ``"?"``（识别不确定的点）——
     调用方必须把带 ``"?"`` 的空域当作中立，不能算成任何一方的地方。
+
+    From one empty point, collect the whole empty region and the colors it touches.
+
+    Besides ``B`` / ``W``, ``border`` may hold ``?`` (uncertain points); callers
+    must treat a region touching ``?`` as neutral.
     """
     n = len(board)
     stack = [(start_r, start_c)]
@@ -95,6 +119,10 @@ def _count_wall(board, region: list[tuple[int, int]], color: str) -> int:
     """数这片空域周围有多少颗 ``color`` 的棋子（去重）。
 
     用来做「围这么大一片地，墙够不够长」的下界判断。
+
+    Count distinct ``color`` stones touching an empty region.
+
+    Used as a lower bound on whether the wall is long enough to enclose an area.
     """
     n = len(board)
     seen: set[tuple[int, int]] = set()
@@ -115,10 +143,21 @@ def _enclosed_enough(area: int, wall_stones: int) -> bool:
 
     这是个刻意保守的估计（宁可少算地，也不要把整盘白送），真实死活仍然要靠
     KataGo；``go_territory`` 返回的 ``estimate`` 一直是 True。
+
+    Whether this empty region is really enclosed (heuristic).
+
+    Adjacency alone is not enough: one black stone on an empty board touches the
+    whole 360-point area, so black would get 360 points and a 100% win rate. Real
+    enclosure needs a ring of stones, so add an area/wall lower bound: enclosing
+    A points takes about sqrt(A) stones.
+
+    This is deliberately conservative (better to undercount than to hand over the
+    board); real life and death still needs KataGo, and ``go_territory`` always
+    returns ``estimate=True``.
     """
     if area <= 0:
         return False
-    if wall_stones < 2:  # 一颗子永远围不住任何东西
+    if wall_stones < 2:  # 一颗子永远围不住任何东西 / a single stone can never enclose anything
         return False
     return wall_stones >= area ** 0.5
 
@@ -134,6 +173,19 @@ def go_territory(board, komi: float = 6.5) -> dict:
 
     第 3 条是关键：没有它，一颗子就能"围住"整盘。真正的死活判断要靠引擎，
     这里只是给界面一个量级正确的数字。
+
+    Rough territory: stones plus empty points fully enclosed by one side.
+
+    A crude approximation of area scoring. An empty region counts for a side only
+    when all three hold:
+
+    1. the border holds only that color (``border == {"B"}`` / ``{"W"}``);
+    2. no uncertain ``?`` point on the border (otherwise neutral);
+    3. wall stones are proportional to the area (see :func:`_enclosed_enough`).
+
+    The third one matters: without it a single stone encloses the whole board.
+    Real life and death needs an engine; this only gives the UI a number of the
+    right magnitude.
     """
     n = len(board)
     visited = [[False] * n for _ in range(n)]
@@ -156,6 +208,7 @@ def go_territory(board, komi: float = 6.5) -> dict:
             region, border = _flood(board, r, c, visited)
             if border not in ({"B"}, {"W"}):
                 # 同时挨着黑白、或挨着不确定点 → 中立
+                # touches both colors, or an uncertain point -> neutral
                 neutral_area += len(region)
                 continue
             color = next(iter(border))
@@ -184,7 +237,10 @@ def go_territory(board, komi: float = 6.5) -> dict:
 
 
 def gomoku_steps_to_win(board, color: str) -> dict:
-    """估算最快几手能赢。只看自己的进攻威胁，不做完整搜索。"""
+    """估算最快几手能赢。只看自己的进攻威胁，不做完整搜索。
+
+    Estimate the fewest moves to win; only own attack threats, no full search.
+    """
     moves = top_moves(board, color, 6)
     if not moves:
         return {"steps": None, "reason": "没有可下的点"}
@@ -202,7 +258,10 @@ def gomoku_steps_to_win(board, color: str) -> dict:
 
 
 def gomoku_win_rate(board, color: str) -> dict:
-    """用攻防分差粗略折算胜率。"""
+    """用攻防分差粗略折算胜率。
+
+    Rough win rate from the attack/defense score gap.
+    """
     mine = top_moves(board, color, 1)
     theirs = top_moves(board, opponent(color), 1)
     my_score = mine[0]["score"] if mine else 0.0

@@ -6,27 +6,39 @@
 
 评分不是完美的，但对活三、冲四、双三这些关键形状判断准确，
 足以在普通对局里给出像样的建议。
+
+Local gomoku strength: threat scoring plus candidate move scoring.
+
+No external engine, just computation. The core is counting stones along four
+directions: for each candidate point, score what I would build there and what
+the opponent would build there, then sum with threat-level weights.
+
+The scoring is not perfect, but it reads open threes, fours and double threes
+accurately enough to give decent advice in an ordinary game.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 
-# 威胁等级（越大越紧急）
-FIVE = 1_000_000        # 连五
-OPEN_FOUR = 100_000     # 活四：两端都空，挡不住
-FOUR = 10_000           # 冲四：一端被堵
-OPEN_THREE = 8_000      # 活三：下一手能成活四
-THREE = 500             # 眠三
-OPEN_TWO = 300          # 活二
-TWO = 30                # 眠二
+# 威胁等级（越大越紧急） / threat levels, higher means more urgent
+FIVE = 1_000_000        # 连五 / five in a row
+OPEN_FOUR = 100_000     # 活四：两端都空，挡不住 / open four: both ends free, unstoppable
+FOUR = 10_000           # 冲四：一端被堵 / four: one end blocked
+OPEN_THREE = 8_000      # 活三：下一手能成活四 / open three: one move from an open four
+THREE = 500             # 眠三 / closed three
+OPEN_TWO = 300          # 活二 / open two
+TWO = 30                # 眠二 / closed two
 
 DIRECTIONS = ((1, 0), (0, 1), (1, 1), (1, -1))
 
 
 @dataclass
 class Move:
-    """一个候选落点：坐标、分数、以及攻防分解。"""
+    """一个候选落点：坐标、分数、以及攻防分解。
+
+    A candidate move: its coordinates, score, and the attack/defense split.
+    """
     row: int
     col: int
     score: float
@@ -35,7 +47,10 @@ class Move:
     defend: float
 
     def to_dict(self) -> dict:
-        """转成可 JSON 序列化的字典。"""
+        """转成可 JSON 序列化的字典。
+
+        Convert to a dict that JSON can serialize.
+        """
         return {
             "row": self.row,
             "col": self.col,
@@ -47,7 +62,10 @@ class Move:
 
 
 def opponent(color: str) -> str:
-    """对手颜色。"""
+    """对手颜色。
+
+    The opponent's color.
+    """
     return "W" if color == "B" else "B"
 
 
@@ -56,7 +74,11 @@ def _inside(n: int, r: int, c: int) -> bool:
 
 
 def _line_stats(board, r: int, c: int, dr: int, dc: int, color: str) -> tuple[int, int]:
-    """沿一个方向数：连续同色数（含刚落下的这颗）、两端空位数。"""
+    """沿一个方向数：连续同色数（含刚落下的这颗）、两端空位数。
+
+    Count along one direction: the run of that color (including the stone just
+    placed) and how many of the two ends are open.
+    """
     n = len(board)
     count = 1
     open_ends = 0
@@ -86,7 +108,10 @@ def _pattern_score(count: int, open_ends: int) -> float:
 
 
 def evaluate_point(board, r: int, c: int, color: str) -> tuple[float, dict]:
-    """在 (r,c) 落一颗 color，评估这个点对 color 的价值。"""
+    """在 (r,c) 落一颗 color，评估这个点对 color 的价值。
+
+    Place one `color` stone at (r, c) and score the point for that color.
+    """
     board[r][c] = color
     try:
         total = 0.0
@@ -99,7 +124,7 @@ def evaluate_point(board, r: int, c: int, color: str) -> tuple[float, dict]:
                 open_threes += 1
             if count == 4 and ends >= 1:
                 fours += 1
-        # 双活三 / 双四 是决定性的杀法，额外加权
+        # 双活三 / 双四 是决定性的杀法，额外加权 / double open three or double four is decisive, so add weight
         if open_threes >= 2:
             total += 20_000.0
         if fours >= 2:
@@ -110,7 +135,10 @@ def evaluate_point(board, r: int, c: int, color: str) -> tuple[float, dict]:
 
 
 def candidates(board, radius: int = 2) -> list[tuple[int, int]]:
-    """只在已有棋子附近找点，空盘直接下天元。"""
+    """只在已有棋子附近找点，空盘直接下天元。
+
+    Only look near existing stones; on an empty board, play the center point.
+    """
     n = len(board)
     stones = [(r, c) for r in range(n) for c in range(n) if board[r][c] in ("B", "W")]
     if not stones:
@@ -148,7 +176,10 @@ def _reason(move: Move) -> str:
 
 
 def best_move(board, color: str, defense_weight: float = 0.85) -> Move | None:
-    """给 color 这一方找一个点。color 是 \"B\" 或 \"W\"。"""
+    """给 color 这一方找一个点。color 是 \"B\" 或 \"W\"。
+
+    Find a point for `color`, which is either "B" or "W".
+    """
     if color not in ("B", "W"):
         return None
     opp = opponent(color)
@@ -167,7 +198,10 @@ def best_move(board, color: str, defense_weight: float = 0.85) -> Move | None:
 
 
 def top_moves(board, color: str, n: int = 3, defense_weight: float = 0.85) -> list[dict]:
-    """给出前 n 个候选点，按分数从高到低。"""
+    """给出前 n 个候选点，按分数从高到低。
+
+    Return the top n candidate points, highest score first.
+    """
     if color not in ("B", "W"):
         return []
     opp = opponent(color)
@@ -190,7 +224,10 @@ def top_moves(board, color: str, n: int = 3, defense_weight: float = 0.85) -> li
 
 
 def analyze(board, color: str) -> dict:
-    """给界面用的一站式结果：建议点 + 双方威胁盘点。"""
+    """给界面用的一站式结果：建议点 + 双方威胁盘点。
+
+    One-stop result for the UI: the suggested move plus a threat survey for both sides.
+    """
     move = best_move(board, color)
     n = len(board)
     black = sum(row.count("B") for row in board)

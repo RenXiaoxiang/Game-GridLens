@@ -1,4 +1,8 @@
-"""国际象棋：8x8 格心采样，格子黑白交替所以要按奇偶分组取基准色。"""
+"""国际象棋：8x8 格心采样，格子黑白交替所以要按奇偶分组取基准色。
+
+Chess: 8x8 cell-center sampling. Cells alternate black and white, so the empty-cell
+reference color is estimated separately per (row + col) parity.
+"""
 
 from __future__ import annotations
 
@@ -18,6 +22,10 @@ class ChessAdapter(GameAdapter):
 
     8×8 格心采样。格子黑白交替，所以估空格基准色时按 (行+列) 的奇偶分成两组，
     否则浅色格和深色格会被平均成中间色，棋子就分不出来了。
+
+    Chess. 8x8 cell-center sampling; the empty-cell reference color is estimated in two
+    groups by (row + col) parity, otherwise light and dark cells average into mid-grey
+    and pieces cannot be told apart.
     """
 
     default_config = {
@@ -33,7 +41,11 @@ class ChessAdapter(GameAdapter):
     }
 
     def __init__(self, config=None):
-        """建立棋盘读取器和模板库；没有模板时只能判断「这一格有没有子」。"""
+        """建立棋盘读取器和模板库；没有模板时只能判断「这一格有没有子」。
+
+        Build the board reader and template bank; without templates only occupancy is
+        known, not the piece type.
+        """
         super().__init__(config)
         bank = vision.TemplateBank(
             self.template_dir, size=(48, 48), center_ratio=0.62, use_color=True
@@ -51,7 +63,10 @@ class ChessAdapter(GameAdapter):
         )
 
     def _side(self, patch, r, c) -> str:
-        """兜底：只看格心区域的中位亮度，判断是白子还是黑子。"""
+        """兜底：只看格心区域的中位亮度，判断是白子还是黑子。
+
+        Fallback: use the median brightness of the cell center to guess white or black.
+        """
         gray = vision.to_gray(patch)
         h, w = gray.shape
         center = gray[int(h * 0.28) : int(h * 0.72), int(w * 0.28) : int(w * 0.72)]
@@ -67,7 +82,11 @@ class ChessAdapter(GameAdapter):
 
     @staticmethod
     def _map_label(label: str) -> str:
-        """模板文件名 ``wK`` / ``bq`` -> FEN 的 ``K`` / ``q``（Windows 文件名不区分大小写）。"""
+        """模板文件名 ``wK`` / ``bq`` -> FEN 的 ``K`` / ``q``（Windows 文件名不区分大小写）。
+
+        Map template names ``wK`` / ``bq`` to FEN symbols ``K`` / ``q``; Windows file
+        names are case-insensitive, hence the prefix.
+        """
         if len(label) == 2 and label[0] in ("w", "b"):
             return label[1].upper() if label[0] == "w" else label[1].lower()
         return label
@@ -80,7 +99,11 @@ class ChessAdapter(GameAdapter):
         return self._side(patch, r, c), 0.0
 
     def read(self, frame: np.ndarray) -> GameState:
-        """读一帧：校正棋盘、逐格采样、识别棋子，输出棋盘和 FEN。"""
+        """读一帧：校正棋盘、逐格采样、识别棋子，输出棋盘和 FEN。
+
+        Read one frame: rectify the board, sample each cell, classify pieces, and emit
+        the board and FEN.
+        """
         state = self._state(frame)
         if not self.config.get("quad"):
             return state.fail(
@@ -107,6 +130,9 @@ class ChessAdapter(GameAdapter):
 
         # 有认不出的格子就不要 FEN：``w?`` / ``b?`` 是两字符，拼进 FEN 直接非法，
         # UciEngine 只检查斜杠数量就会把它发给引擎，得到的行为未定义。
+        # Do not emit a FEN when any cell is unknown: ``w?`` / ``b?`` are two-character
+        # tokens that make the FEN invalid, and UciEngine only counts slashes, so it
+        # would ship it to the engine with undefined behavior.
         if uncertain:
             state.fen = None
             state.errors.append(

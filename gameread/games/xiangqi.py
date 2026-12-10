@@ -3,6 +3,11 @@
 棋子符号沿用中国象棋 FEN：
     红方（大写） K 帅 A 仕 B 相 N 马 R 车 C 炮 P 兵
     黑方（小写） k 将 a 士 b 象 n 马 r 车 c 炮 p 卒
+
+Chinese chess (xiangqi): 9 columns x 10 rows of intersections, red and black.
+
+Piece symbols follow xiangqi FEN: uppercase is red (general, advisor, elephant, horse,
+chariot, cannon, soldier) and lowercase is black.
 """
 
 from __future__ import annotations
@@ -23,10 +28,16 @@ class XiangqiAdapter(GameAdapter):
 
     9 列 × 10 行交叉点。和围棋不同，这里必须认出具体兵种（帅仕相马车炮兵），
     所以要走模板匹配；没有模板时只能按红/黑颜色粗分，并给出提示。
+
+    Chinese chess. 9 columns x 10 rows of intersections. Unlike Go, the piece type
+    matters (general, advisor, elephant, horse, chariot, cannon, soldier), so templates
+    are required; without them only a rough red/black split is possible, with a warning.
     """
 
     default_config = {
         # 棋盘四角（左上、右上、右下、左下），归一化到窗口宽高
+        # Board corners (top-left, top-right, bottom-right, bottom-left), normalized
+        # to the window size.
         "quad": None,
         "out_size": [720, 800],
         "patch_ratio": 0.78,
@@ -39,7 +50,11 @@ class XiangqiAdapter(GameAdapter):
     }
 
     def __init__(self, config=None):
-        """建立棋盘读取器和模板库；无模板时整盘只能标成「有子但不知是什么」。"""
+        """建立棋盘读取器和模板库；无模板时整盘只能标成「有子但不知是什么」。
+
+        Build the board reader and template bank; without templates every occupied
+        point is marked as a piece of unknown type.
+        """
         super().__init__(config)
         bank = vision.TemplateBank(
             self.template_dir, size=(48, 48), center_ratio=0.62, use_color=True
@@ -57,7 +72,7 @@ class XiangqiAdapter(GameAdapter):
             occupied_threshold=self.config["occupied_threshold"],
         )
 
-    # ------------------------------------------------------------------ 识别
+    # ------------------------------------------------------------------ 识别 / recognition
     def _side(self, patch: np.ndarray) -> str:
         """无模板时的兜底：只能判断这一格**有没有子**，判断不了兵种。
 
@@ -69,6 +84,19 @@ class XiangqiAdapter(GameAdapter):
 
         现在统一返回 ``"?"``：``uncertain_cells`` 会如实统计，``read()`` 据此
         拒绝生成 FEN 并把 ``ok`` 置 False。
+
+        Fallback without templates: only tells whether a cell has a piece, not which
+        type.
+
+        It returns ``"?"`` instead of guessing. The red branch used to return ``"R"``
+        and the default branch also ``"R"`` (same value, so the hue/saturation test had
+        no effect), and ``R`` / ``r`` are legal FEN symbols — so with no templates all
+        32 pieces read as chariots, ``uncertain_cells`` stayed 0, no warning was
+        raised, and the material evaluation (chariot = 9) produced a wildly wrong
+        position.
+
+        Now ``"?"`` is returned: ``uncertain_cells`` counts it honestly, and ``read()``
+        refuses to build a FEN and sets ``ok`` to False.
         """
         return "?"
 
@@ -78,6 +106,10 @@ class XiangqiAdapter(GameAdapter):
 
         Windows 文件名大小写不敏感，所以模板用 ``rK`` / ``bk`` 这种前缀命名，
         读出来再转成 FEN 的 ``K`` / ``k``。
+
+        Map template file names to FEN symbols. Windows file names are
+        case-insensitive, so templates use prefixes like ``rK`` / ``bk``, converted to
+        the FEN symbols ``K`` / ``k`` on read.
         """
         if len(label) == 2 and label[0] in ("r", "b"):
             return label[1].upper() if label[0] == "r" else label[1].lower()
@@ -90,9 +122,13 @@ class XiangqiAdapter(GameAdapter):
                 return self._map_label(label), score
         return self._side(patch), 0.0
 
-    # ------------------------------------------------------------------ 主流程
+    # ------------------------------------------------------------------ 主流程 / main flow
     def read(self, frame: np.ndarray) -> GameState:
-        """读一帧：校正棋盘、逐点识别棋子兵种，输出棋盘、FEN 和子力统计。"""
+        """读一帧：校正棋盘、逐点识别棋子兵种，输出棋盘、FEN 和子力统计。
+
+        Read one frame: rectify the board, classify each point's piece type, and emit
+        the board, FEN, and material stats.
+        """
         state = self._state(frame)
         if not self.config.get("quad"):
             return state.fail(
@@ -120,8 +156,11 @@ class XiangqiAdapter(GameAdapter):
             state.errors.append("一个棋子都没识别到，检查 quad 是否框在棋盘上")
             return state
 
-        # 有认不出的格子就不生成 FEN：带 "?" 的串不是合法 FEN，喂给引擎
+        # 有认不出的格子就不生成 FEN：带 "?" 的串不是合法 FEN，喂给引擎 / no FEN with "?"
         # 会得到未定义行为（子力评估也会把未知格当 0 分）。
+        # Do not build a FEN when any cell is unknown: a "?" string is not valid FEN,
+        # and feeding it to the engine gives undefined behavior (material evaluation
+        # also scores unknown cells as 0).
         if uncertain:
             state.fen = None
             state.errors.append(
@@ -132,6 +171,9 @@ class XiangqiAdapter(GameAdapter):
 
         # 完全没模板时，棋盘上全是"有子但不知是什么"，这种状态交给决策层
         # 只会得到错误结论，按 schema 的约定标记为不可信。
+        # With no templates at all, every point is "occupied, type unknown"; handing
+        # that to the decision layer only yields wrong conclusions, so mark it
+        # untrusted per the schema contract.
         if self.bank is None:
             state.ok = False
             state.errors.append(

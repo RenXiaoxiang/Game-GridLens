@@ -1,4 +1,7 @@
-"""验证小丑牌 Boss 判断与出牌建议。"""
+"""验证小丑牌 Boss 判断与出牌建议。
+
+Verify Balatro boss detection and hand advice.
+"""
 
 import sys
 from pathlib import Path
@@ -15,18 +18,18 @@ def main() -> int:
 
     hand = ["AS", "AH", "AD", "KS", "KH", "2C", "3C"]
 
-    # 无 boss
+    # 无 boss / no boss
     info = bj.advise(hand, None)
     print(f"\n[无 Boss] 最佳：{info['best']['hand']} {info['best']['score']} 分")
 
-    # 梅花削弱：2C/3C 被削弱
+    # 梅花削弱：2C/3C 被削弱 / club debuff: 2C/3C are weakened
     info = bj.advise(hand, "the_club")
     debuffed = info["debuffed"]
     print(f"\n[梅花削弱] 被削弱：{debuffed}")
     print(f"  最佳：{info['best']['hand']} {info['best']['score']} 分")
     ok1 = debuffed == ["2C", "3C"]
 
-    # 人头牌削弱：A 不是人头，K/Q/J 是
+    # 人头牌削弱：A 不是人头，K/Q/J 是 / face-card debuff: A is not a face card, K/Q/J are
     info = bj.advise(hand, "the_plant")
     print(f"\n[人头削弱] 被削弱：{info['debuffed']}")
     ok2 = set(info["debuffed"]) == {"KS", "KH"}
@@ -36,20 +39,20 @@ def main() -> int:
     print(f"\n[黑桃削弱] 被削弱：{info['debuffed']}")
     ok3 = set(info["debuffed"]) == {"AS", "KS"}
 
-    # 全牌削弱
+    # 全牌削弱 / all cards debuffed
     info = bj.advise(hand, "the_verdant_leaf")
     ok4 = len(info["debuffed"]) == len(hand)
 
-    # 牌面隐藏
+    # 牌面隐藏 / cards hidden
     info = bj.advise(hand, "the_mark")
     has_warn = any("不可见" in w for w in info["warnings"])
     ok5 = has_warn
 
-    # 只能用一次
+    # 只能用一次 / usable only once
     info = bj.advise(hand, "the_needle")
     ok6 = any("一次出牌" in w for w in info["warnings"])
 
-    # 收益核对：削弱后最佳不该包含被削弱的牌
+    # 收益核对：削弱后最佳不该包含被削弱的牌 / scoring check: after the debuff the best hand must not use debuffed cards
     info = bj.advise(hand, "the_club")
     ok7 = all(
         not any(c in info["debuffed"] for c in p["cards"]) for p in info["plays"]

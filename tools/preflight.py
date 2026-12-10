@@ -28,6 +28,7 @@ sys.path.insert(0, str(ROOT))
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 #: 不参与泄漏扫描的文件：检测器自身与规则文档（里面必然有示例字符串）
+# files skipped by the leak scan: the checker itself and the rules doc (they necessarily contain sample strings)
 LEAK_SCAN_EXCLUDE = {
     "tools/preflight.py",
     "tools/audit.py",
@@ -36,6 +37,7 @@ LEAK_SCAN_EXCLUDE = {
 }
 
 #: 泄漏模式 (正则, 说明)。回环/占位符在下面单独排除。
+# leak patterns (regex, description); loopback and placeholders are excluded below
 LEAK_PATTERNS = [
     (re.compile(r"[A-Za-z]:\\\\?Users\\\\?[A-Za-z0-9_.\-]+"), "Windows 用户目录绝对路径"),
     (re.compile(r"/home/[a-z0-9_]+/"), "Linux 用户目录绝对路径"),
@@ -48,28 +50,43 @@ LEAK_PATTERNS = [
 ]
 
 #: 允许出现的占位/回环写法（命中后如果只含这些就放过）
+# allowed placeholder / loopback spellings (pass when the hit only contains these)
 ALLOWED_HINTS = ("127.0.0.1", "0.0.0.0", "localhost", "用户名", "<user>", "example", "示例")
 
-#: 判断是否含中文
+#: 判断是否含中文 / detect CJK characters
 CJK_RE = re.compile(r"[\u4e00-\u9fff]")
-#: 判断是否含像样的英文单词（至少 4 个字母，避免把 FEN/UCI 之类当英文）
-EN_RE = re.compile(r"[A-Za-z]{4,}")
+#: 判断是否含「像样的英文」。
+#:
+#: 认三种形态，避免把 JSON / FEN / UCI / DPI / KataGo 这类专有名词当成英文对照
+#: （它们不是翻译，不该让检查通过）：
+#:   - 两个以上英文单词：``read config``
+#:   - 一个长英文单词：``Fallback`` / ``detection``
+#:   - 显式的双语分隔符：``界面 / UI``（本项目约定的行内写法）
+EN_RE = re.compile(
+    r"[A-Za-z]{3,}[^A-Za-z\n]{1,3}[A-Za-z]{3,}"  # 两个英文词，中间允许空格/标点
+    r"|[A-Za-z]{8,}"                              # 或一个长英文词
+    r"|/[ \t]*[A-Za-z]{2,}"                      # 或本项目约定的双语分隔符 ` / xx`
+)
 
-#: 不该被 git 跟踪的运行时产物后缀
+#: 不该被 git 跟踪的运行时产物后缀 / runtime artifact suffixes that must not be tracked by git
 RUNTIME_SUFFIXES = {".log", ".tmp", ".part", ".bak"}
-#: 这些目录整体不该被跟踪
+#: 这些目录整体不该被跟踪 / directories that must not be tracked at all
 RUNTIME_DIRS = ("gtp_logs/", "dist/", "build/", "__pycache__/")
 
 #: .gitignore 必须包含的条目
 REQUIRED_IGNORES = ["configs/llm.json", "configs/engines.json", "error.log", "gtp_logs/"]
 
 #: 只改这些路径时，允许不更新 README 的更新记录（纯内部/脚本改动）
+# paths that may change without a README changelog entry (internal tooling only)
 README_EXEMPT_PREFIXES = ("tools/", ".gitignore", "AGENTS.md")
-#: 这些文件即使改了代码也不要求同步 README（纯工具/规则类改动）
+#: 这些文件即使改了代码也不要求同步 README（纯工具/规则类改动） / files that may change without README sync (tooling / rules only)
 
 
 class Report:
-    """收集检查结果，最后统一输出。"""
+    """收集检查结果，最后统一输出。
+
+    Collect check results and print them all at the end.
+    """
 
     def __init__(self) -> None:
         self.items: list[tuple[str, bool, list[str]]] = []
@@ -97,9 +114,13 @@ class Report:
             print("有检查未通过，先修好再推。")
 
 
-# ------------------------------------------------------------------ git 工具
+# ------------------------------------------------------------------ git 工具 / git helpers
 def _git(*args: str) -> str:
-    """跑一条 git 命令，失败返回空串（检查里不因为 git 报错就整体崩）。"""
+    """跑一条 git 命令，失败返回空串（检查里不因为 git 报错就整体崩）。
+
+    Run one git command; return an empty string on failure, so a git error
+    never crashes the whole check.
+    """
     try:
         out = subprocess.run(
             ["git", *args],
@@ -120,7 +141,10 @@ def _tracked_files() -> list[str]:
 
 
 def _changed_paths() -> list[str]:
-    """本次相对远端（或 HEAD）改动过的路径：已提交 + 工作区 + 暂存。"""
+    """本次相对远端（或 HEAD）改动过的路径：已提交 + 工作区 + 暂存。
+
+    Paths changed relative to the remote (or HEAD): committed + staged + working tree.
+    """
     paths: set[str] = set()
     for line in _git("diff", "--name-only", "origin/main...HEAD").splitlines():
         if line.strip():
@@ -135,7 +159,10 @@ def _changed_paths() -> list[str]:
 
 
 def _is_text(path: pathlib.Path) -> bool:
-    """粗略判断是不是文本文件（二进制一律跳过扫描）。"""
+    """粗略判断是不是文本文件（二进制一律跳过扫描）。
+
+    Roughly decide whether a file is text (binary files are always skipped).
+    """
     try:
         if path.stat().st_size > 2 * 1024 * 1024:
             return False
@@ -145,14 +172,14 @@ def _is_text(path: pathlib.Path) -> bool:
         return False
 
 
-# ------------------------------------------------------------------ 1. 泄露
+# ------------------------------------------------------------------ 1. 泄露 / leaks
 def check_leaks(report: Report, explain: bool) -> None:
     if explain:
         print("· 泄露检查：防止把本机路径/密钥/环境指纹/运行时产物推上去")
 
     problems: list[str] = []
 
-    # a) 扫描被跟踪的文本文件
+    # a) 扫描被跟踪的文本文件 / scan tracked text files
     for rel in _tracked_files():
         if rel in LEAK_SCAN_EXCLUDE:
             continue
@@ -171,7 +198,7 @@ def check_leaks(report: Report, explain: bool) -> None:
                     problems.append(f"{rel}:{lineno} {label}")
                     break
 
-    # b) 不该被跟踪的运行时产物
+    # b) 不该被跟踪的运行时产物 / runtime artifacts that must not be tracked
     for rel in _tracked_files():
         low = rel.replace("\\", "/")
         if any(low.startswith(d) for d in RUNTIME_DIRS):
@@ -189,7 +216,7 @@ def check_leaks(report: Report, explain: bool) -> None:
     report.add("1. 泄露检查", not problems, problems)
 
 
-# ------------------------------------------------------------ 2. 注释完整性
+# ------------------------------------------------------------ 2. 注释完整性 / comment completeness
 def check_docstrings(report: Report, explain: bool) -> None:
     if explain:
         print("· 注释检查：公开 API 与模块必须有 docstring（私有函数不强制）")
@@ -224,6 +251,7 @@ def check_docstrings(report: Report, explain: bool) -> None:
     if public:
         ratio = documented / public * 100
         # 340/341 不该显示成 100%，未达标时保留一位小数
+        # 340/341 should not read as 100% — keep one decimal until it is complete
         shown = "100%" if ratio >= 100 else f"{ratio:.1f}%"
         pct = f"{documented}/{public} ({shown})"
     else:
@@ -242,7 +270,10 @@ def check_docstrings(report: Report, explain: bool) -> None:
 
 
 def _project_py_files() -> list[pathlib.Path]:
-    """项目自己的 Python 文件（排除打包产物、模型源码、测试产物）。"""
+    """项目自己的 Python 文件（排除打包产物、模型源码、测试产物）。
+
+    The project's own Python files (excluding build output, model sources, test artifacts).
+    """
     out = []
     for path in sorted(ROOT.rglob("*.py")):
         rel = path.relative_to(ROOT).as_posix()
@@ -287,21 +318,28 @@ def _check_bilingual() -> list[str]:
                 name = getattr(node, "name", "<module>")
                 problems.append(f"{rel}:{lineno} {name} 的 docstring 缺英文")
 
-        # 行内注释
+        # 行内注释：按「连续注释块」判定。
+        # 一条解释常常写成好几行（中文一写就三四行），逐行要求英文不现实；
+        # 只要这一块里有一句英文对照就算过。
+        # inline comments are judged per consecutive block; one explanation often spans several lines, so requiring English on every line is unrealistic — one English sentence in the block is enough
         lines = src.splitlines()
-        for i, line in enumerate(lines):
-            stripped = line.strip()
+        i = 0
+        while i < len(lines):
+            stripped = lines[i].strip()
             if not stripped.startswith("#") or stripped.startswith("#!"):
+                i += 1
                 continue
-            if not CJK_RE.search(stripped):
-                continue
-            window = stripped
-            if i > 0:
-                window += " " + lines[i - 1]
-            if i + 1 < len(lines):
-                window += " " + lines[i + 1]
-            if not EN_RE.search(window):
-                problems.append(f"{rel}:{i + 1} 行内注释缺英文")
+            start = i
+            block: list[str] = []
+            while i < len(lines):
+                cur = lines[i].strip()
+                if not cur.startswith("#") or cur.startswith("#!"):
+                    break
+                block.append(cur)
+                i += 1
+            text = " ".join(block)
+            if CJK_RE.search(text) and not EN_RE.search(text):
+                problems.append(f"{rel}:{start + 1} 行内注释块缺英文")
 
     return problems
 
@@ -323,7 +361,7 @@ def check_changelog(report: Report, explain: bool) -> None:
         problems.append("README 缺少「## 更新记录」章节")
     else:
         tail = text.split("## 更新记录", 1)[1]
-        # 第一条条目：标题后第一个 ### 开头
+        # 第一条条目：标题后第一个 ### 开头 / first entry: the first ### heading after the section title
         first = re.search(r"^###\s+(.+)$", tail, re.M)
         if not first:
             problems.append("「更新记录」下面没有任何条目")
@@ -361,7 +399,7 @@ def check_readme_sync(report: Report, explain: bool) -> None:
     report.add("4. 主页（README）同步", not problems, problems)
 
 
-# --------------------------------------------------------------- 5/6. 编译与测试
+# --------------------------------------------------------------- 5/6. 编译与测试 / compilation and tests
 def check_compile(report: Report) -> None:
     try:
         out = subprocess.run(

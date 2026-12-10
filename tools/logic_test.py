@@ -66,7 +66,7 @@ def test_color_distance() -> None:
     )
 
 
-# ---------------------------------------------------- 2. 卡牌槽位占用
+# ---------------------------------------------------- 2. 卡牌槽位占用 / card slot occupancy
 def _card_scene(occupied: set[int], top: int, bottom: int, slots: int = 8):
     region = np.full((100, 800, 3), 200, np.uint8)
     step = 800 // slots
@@ -90,17 +90,17 @@ def test_card_occupancy() -> None:
         want = [i in occupied for i in range(8)]
         check(f"卡牌占用: {label}", flags == want, f"got={[int(f) for f in flags]}")
 
-    # 固定阈值仍然可用
+    # 固定阈值仍然可用 / an explicit threshold still works
     region = _card_scene({0, 1, 2}, 15, 84)
     flags, scores = cards.occupied_flags(region, 8, threshold=1.0)
     check("卡牌占用: 显式阈值生效", flags == [s > 1.0 for s in scores])
 
-    # 槽位数为 0 不应崩
+    # 槽位数为 0 不应崩 / zero slots must not crash
     empty = np.zeros((10, 10, 3), np.uint8)
     check("卡牌占用: slots=0 返回空", cards.occupied_flags(empty, 0, None) == ([], []))
 
 
-# ---------------------------------------------------- 3. 围棋目数
+# ---------------------------------------------------- 3. 围棋目数 / go territory
 def _go_board(stones) -> list[list[str]]:
     board = [["." for _ in range(19)] for _ in range(19)]
     for r, c, v in stones:
@@ -149,7 +149,7 @@ def test_go_territory() -> None:
     )
 
 
-# ----------------------------------------------------- 4. 麻将副露向听
+# ----------------------------------------------------- 4. 麻将副露向听 / mahjong shanten with open melds
 def test_mahjong_melds() -> None:
     concealed = ["1m", "2m", "3m", "4p", "5p", "6p", "7s", "8s", "9s", "2z", "2z"]
     pon = ["5m", "5m", "5m"]
@@ -178,12 +178,13 @@ def test_mahjong_melds() -> None:
           mj.best_shanten(["1m","1m","2m","2m","3m","3m","4m","4m","5m","5m","6m","6m","7m"])
           ["all"]["七对子"] == 0)
 
-    # 杠按 len//3 折算
+    # 杠按 len//3 折算 / kongs count as len//3
     for count, want in ((3, 1), (4, 1), (7, 2), (11, 3)):
         check(f"麻将: {count} 张副露 = {want} 组", mj.open_meld_count(["1z"] * count) == want)
 
 
 # ------------------------------------- 5. 无模板时不能假装认出兵种
+# without templates, do not pretend to know the piece type
 def _xiangqi_frame():
     img = np.full((800, 720, 3), (210, 228, 242), np.uint8)
     xs = [40 + i * 80 for i in range(9)]
@@ -226,7 +227,7 @@ def test_no_template_honesty() -> None:
     )
 
 
-# --------------------------------------- 6. 扑克偶数/奇数牌
+# --------------------------------------- 6. 扑克偶数/奇数牌 / poker even/odd ranks
 def test_poker_parity() -> None:
     want = {
         "2": (True, False), "3": (False, True), "8": (True, False), "9": (False, True),
@@ -253,7 +254,7 @@ def test_poker_parity() -> None:
     )
 
 
-# ------------------------------------------------ 7. mjai 副露契约
+# ------------------------------------------------ 7. mjai 副露契约 / mjai meld contract
 def test_mjai_melds() -> None:
     from gameread.skill.mjai import build_game
 
@@ -282,7 +283,7 @@ def test_mjai_melds() -> None:
           len(build_game(["1m", "2m", "3m"], melds={"self": ["5p", "5p", "5p"]})) > 0)
 
 
-# ------------------------------------------------- 8. 象棋 FEN 解析的健壮性
+# ------------------------------------------------- 8. 象棋 FEN 解析的健壮性 / xiangqi FEN parsing robustness
 def test_parse_fen() -> None:
     from gameread.skill.book import START_FEN, parse_fen
 
@@ -297,7 +298,7 @@ def test_parse_fen() -> None:
     check("parse_fen: 标准 FEN 解析成 10×9", len(board) == 10 and len(board[0]) == 9)
 
 
-# --------------------------------------------------------- 9. 炉石 OCR 数字
+# --------------------------------------------------------- 9. 炉石 OCR 数字 / hearthstone OCR digits
 def test_ocr_digits() -> None:
     import re
 
@@ -315,7 +316,7 @@ def test_ocr_digits() -> None:
     check("OCR: 没有数字返回 None", first_number("abc") is None)
 
 
-# --------------------------------------------- 10. 雀魂牌河旋转与必需区域
+# --------------------------------------------- 10. 雀魂牌河旋转与必需区域 / mahjong river rotation and required areas
 def test_mahjong_river() -> None:
     from gameread.games.mahjong_soul import RIVER_ROTATE
 
